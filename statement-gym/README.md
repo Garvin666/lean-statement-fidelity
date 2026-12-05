@@ -7,9 +7,12 @@ rep 7 证了 `greedy_maxWeight`，`MatroidGreedy.lean` 至此 **0 `sorry` / 0 wa
 rep 8 证了 rep 2 的 `exists_isBase_maxWeight` 与 `subtype_form_iff`。
 rep 9 证了 `isMaxWeight_of_exchange` 的**必要方向**，并把充分方向**归约到 Brualdi 对称交换**。
 rep 10 把这个 Mathlib 没有的 Brualdi 定理证了出来，`isMaxWeight_of_exchange` 随之闭合。
+rep 11 把 rep 10 那句「有限性属于 `weight`」从断言变成检查：`[M.Finite]` 换成 `[M.RankFinite]`，
+证明照样过，且 `RankFinite` 严格弱于 `Finite`。
 
-当前状态：28 条声明（26 条已证 / 2 条 `sorry`）、5 个定义、四个文件全部 `EXIT=0`、572 行有效代码。
-2 条 `sorry` 全在 rep 1——那个文件练的是**写陈述**，`sorry` 是设计的一部分，不是欠账。
+当前状态：32 条声明（30 条已证 / 2 条 `sorry`）、5 个定义、五个文件全部 `EXIT=0`、645 行有效代码。
+2 条 `sorry` 全在 rep 1——那个文件练的是**写陈述**，`sorry` 是设计的一部分，不是欠账，
+由 `audit-sorries.sh` 守着（别处出现一条就 `EXIT=1`）。
 其余全部机器验证，其中 `SymmExchange.lean` 补的是一条 Mathlib 里没有的定理。
 
 > 早先写的「33 条定理/引理」是 `grep -o theorem` 数出来的，把 docstring 里提到 `theorem`
@@ -60,6 +63,8 @@ bash statement-gym/check.sh statement-gym/SymmExchange.lean          # rep 10；
 bash statement-gym/check.sh statement-gym/MatroidWeight.lean
 bash statement-gym/check.sh statement-gym/MatroidWeightFinite.lean   # import SymmExchange
 bash statement-gym/check.sh statement-gym/MatroidGreedy.lean
+bash statement-gym/check.sh statement-gym/MatroidWeightRankFinite.lean  # rep 11；import MatroidWeightFinite
+bash statement-gym/audit-sorries.sh                                  # 声明的 `sorry` 审计
 ```
 
 原理：手工拼 `LEAN_PATH`，指向 `formal-math/isp-hilbert-spaces` 已构建好的 Mathlib 闭包
@@ -594,15 +599,54 @@ rep 9 把缺口点名为「Mathlib 没有 Brualdi」，很容易读成「要造�
 要不要另找途径送上去，是仓库之外的决定——2026-12-05 定为「只记录」，
 缺口描述与提交清单写在 `output/mathlib-缺库记录-拟阵对称交换.md`。
 
+## rep 11 — `[M.Finite]` 是数学还是编码？换成 `[M.RankFinite]` 照样过（2026-12-05）
+
+rep 10 的结论是一句断言：「有限性属于 `weight`，不属于组合学」。这句和本仓审别人时挑的毛病
+是同一种——写在 docstring 里、没有机器检查。rep 11 把它变成检查：把 `[M.Finite]` 删到
+`[M.RankFinite]`，看证明还过不过。
+
+**过了，而且几乎是原文。** 新文件 `MatroidWeightRankFinite.lean`，4 条声明、73 行有效代码：
+
+| 声明 | 内容 | 有效代码 |
+|---|---|---|
+| `rankFinite_not_imp_finite` | `loopyOn univ`：无限类型上唯一基是 `∅`，故 `RankFinite` 而非 `Finite` | 5 |
+| `exchange_of_isMaxWeight_rankFinite` | 必要方向 | 8 |
+| `isMaxWeight_of_symmExchange_rankFinite` | rep 9 的归纳，`[M.Finite] → [M.RankFinite]` | 48 |
+| `isMaxWeight_of_exchange_rankFinite` | 充分方向，一行接 `exists_symmExchange` | 7 |
+
+唯一的编辑是把 `baseWeight M w B` 换成 `weight w B.2.finite`——两者定义相等，换只是因为
+`baseWeight` 的签名里钉着 `[M.Finite]`。归纳体逐行照抄，没有一处要重想。
+
+**这比走转移论证更有说服力。** 若改用 `M ↾ (B ∪ B')` 把结论搬到有限限制上，那证明的是
+「结论可以转移」；而照抄能过，说明**原证明文本本来就没用过 `M.E` 的有限性**——它只在基上
+求和，基的有限性由 `IsBase.finite`（`Basic.lean:443`）从 `RankFinite` 直接给出。
+
+**同一个假设在另一条定理里干的是另一件事。** `exists_isBase_maxWeight` 不能这样松：那里
+`[M.Finite]` 不是在给目标函数定类型，而是在把候选集缩成有限的 `Finset`
+（`Finset.exists_max_image` 要一个 `Finset` 当域）。`RankFinite` 下基可能无穷多，最大值未必
+取到——无限地面集上秩 `n` 的均匀拟阵，权重从下方逼近 `1`，没有最重的基。**未验证**：反例是
+写的，不是 Lean 证的。
+
+于是 `[M.Finite]` 在这两条定理里第一次被分开记账：在充分方向上是**编码税**（可退，rep 11
+已退），在存在性定理里是**数学内容**（不可退）。这是三态记账之外的第一个「同一个假设、两种
+性质」的样本。
+
+### 决定：rep 1 的两条 `sorry` 不回填
+
+它们现在一桥可达（`finite_of_fintype` + rep 8/10 的定理），但填进去会抹掉「陈述先于证明」的
+记录——那个文件的价值在于它是一条时间线，不是一份欠账清单。为了不让这个决定腐坏，新增
+`audit-sorries.sh`：只允许 `MatroidWeight.lean` 有 `sorry` 且必须正好 2 条，其余任何文件
+出现一条就 `EXIT=1`。正负两向都测过（负向：临时插一条 `sorry` → `FAIL`）。
+
 ## 阶梯
 
 | rep | 内容 | 状态 / 为什么放后面 |
 |---|---|---|
-| 4 | 收紧假设集：哪些 `[DecidableEq]`、`[Fintype]` 是真正必要的 | 推迟——只有证明失败才能说明必要性。`foldl_closure` 的 `omit` 已给出一个样本：泛型归纳不需要 `[DecidableEq]`，`greedyStep` 需要 |
+| 4 | 收紧假设集：哪些 `[DecidableEq]`、`[Fintype]` 是真正必要的 | **部分兑现**（rep 11）：`[M.Finite] → [M.RankFinite]` 是第一个「删掉它证明还过」的样本。剩下的 `[DecidableEq]` 仍要等一次删除失败才能说明必要性 |
 | 6 | 证 `greedy_isBase` | **已完成**（rep 6，走闭包路线） |
 | 7 | 证 `greedy_maxWeight` | **已完成**（rep 7，前缀归纳）。`MatroidGreedy.lean` 至此 0 `sorry` / 0 warning |
-| 8 | 证 `exists_isBase_maxWeight`（rep 2 那条） | **已完成**（rep 8，走 B 路：候选集 `Finset.powerset.filter` + `Finset.exists_max_image`）。A 路（排序后调 `greedy_maxWeight`）不必再试 |
+| 8 | 证 `exists_isBase_maxWeight`（rep 2 那条）+ `subtype_form_iff` | **已完成**（rep 8，走 B 路：候选集 `Finset.powerset.filter` + `Finset.exists_max_image`；`subtype_form_iff` 不需要 `rw`）。A 路（排序后调 `greedy_maxWeight`）不必再试 |
 | 9 | 证 `isMaxWeight_of_exchange` | **已完成**（rep 9 归约 + rep 10 补上 Brualdi）。逆命题 `exchange_of_isMaxWeight` 在 rep 9 就已证，且一条交换公理都没用 |
 | 10 | 证 Brualdi 对称交换（`A - a + b` 与 `B - b + a` 同时为基） | **已完成**（rep 10，`SymmExchange.lean`，59 行，无有限性假设）。路线不是交替路径，是 `fundCircuit` + 一个超平面论证 |
-| 11 | 证 `subtype_form_iff` | **已完成**（并入 rep 8，且不需要 `rw`） |
-| 12 | 回填 rep 1 的两条 `sorry` | **可做但不该现在做**。两条定理在 `[M.Finite]` 下都已证（`exists_isBase_maxWeight`、`isMaxWeight_of_exchange`），rep 1 只在 `[Fintype α]` 下陈述，`finite_of_fintype` 一桥即可。但 rep 1 的 `sorry` 是**设计**：那个文件练写陈述，证明填进去反而抹掉「陈述先于证明」的记录。要不要清零是仓库的口味问题，不是技术问题 |
+| 11 | `[M.Finite] → [M.RankFinite]`：把 rep 10 的断言变成检查 | **已完成**（`MatroidWeightRankFinite.lean`，4 条声明、73 行）。充分方向能退，存在性方向不能退（反例未验证） |
+| 12 | 回填 rep 1 的两条 `sorry` | **决定：不做**。那两条是「陈述先于证明」的记录，不是欠账；`audit-sorries.sh` 把「允许 2 条」变成可执行检查，写成 PASS/FAIL 而不是散文 |
