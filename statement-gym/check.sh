@@ -22,5 +22,18 @@ for p in "$ISP"/.lake/packages/*/.lake/build/lib/lean; do
 done
 LP="$LP;$TC/lib/lean"
 
+LP="$HERE;$LP"
+
 export LEAN_PATH="$LP"
-exec "$TC/bin/lean.exe" "$@"
+
+# `lean foo.lean` writes no olean unless `-o` is given, so a later rep could not `import`
+# an earlier one. Each file is compiled to `<name>.olean` beside its source; the gym
+# directory is on LEAN_PATH above, which is what makes the import resolve.
+status=0
+for f in "$@"; do
+  case "$f" in
+    *.lean) "$TC/bin/lean.exe" -o "${f%.lean}.olean" "$f" || status=$? ;;
+    *)      "$TC/bin/lean.exe" "$f" || status=$? ;;
+  esac
+done
+exit "$status"
