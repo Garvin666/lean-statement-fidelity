@@ -92,6 +92,8 @@ statement-gym 原写在 Phase 3 的过渡件里，2026-12-05 提前到 Phase 2�
 |---|---|---|
 | 审计案例（可复现） | `Garvin666/lean-formalization-audit` | 是（MIT） |
 | 分析报告 / 工作报告 | `E:/ChatGPT/知识库/30-产出/` | 视情况 |
+| 研究笔记（含缺库记录） | `output/` | 否 |
+| 陈述/证明练习 | `statement-gym/` | 否 |
 | 过程记忆 | `.workbuddy/memory/` | 否 |
 | 上游克隆（只读） | `formal-math/` | 否（已 gitignore） |
 
@@ -102,6 +104,9 @@ statement-gym 原写在 Phase 3 的过渡件里，2026-12-05 提前到 Phase 2�
 - **脚本 3 个**：`probe.sh`（半通用）、`run-comparator.sh`、`PrintAxioms.lean`（isp 专用）
 - **环境**：Windows + WSL2，Lean `v4.34.1`；源码版 comparator 已跑通，
   模板版 `lake comparator`（需 ≥ `v4.35.0-rc2`）**未验证**
+- **statement-gym**：28 条声明（26 已证 / 2 `sorry`，全在 rep 1 且按设计保留），
+  4 个文件从零全编 `EXIT=0`。rep 10 证出了 Mathlib 缺的 Brualdi 对称交换，
+  记录见 `output/mathlib-缺库记录-拟阵对称交换.md`（只记录，不提交上游）
 
 ## 八、记录约定
 
