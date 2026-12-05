@@ -58,10 +58,13 @@ noncomputable def weight (w : α → ℝ) {B : Set α} (hB : B.Finite) : ℝ :=
   ∑ e ∈ hB.toFinset, w e
 
 /-- `weight` does not depend on the finiteness proof. True by proof irrelevance; stated
-because a definition that mentions a proof obliges its user to say so. -/
+because a definition that mentions a proof obliges its user to say so.
+
+Proved (rep 5): the claim in `weight`'s docstring is machine-checked here, not merely
+asserted. -/
 theorem weight_congr (w : α → ℝ) {B : Set α} (h₁ h₂ : B.Finite) :
     weight w h₁ = weight w h₂ := by
-  sorry
+  rw [Subsingleton.elim h₁ h₂]
 
 /-- The weight of a base. `{B // M.IsBase B}` is the type of bases of `M`, and
 `[M.Finite]` makes each of them finite through `IsBase.finite`. This wrapper is what keeps

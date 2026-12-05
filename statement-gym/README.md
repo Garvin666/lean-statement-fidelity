@@ -1,6 +1,7 @@
 # statement-gym
 
-只练「写陈述」，不练证明。每个 `theorem` 以 `sorry` 结尾，编译通过即完成。
+前四个 rep 只练「写陈述」，不练证明。**rep 5 起跨过这条线**——不是放弃 gym 的定位，而是承认
+陈述层的练习已经做到头：`greedy_indep` 的第一条证明反过来检验了前几个 rep 的假设是否真的需要。
 
 存在的理由：研究纲领（根 `README.md` 第五节）认定 Phase 3 的卡点是能力方向从**读声明**换成**写声明**，
 而 Phase 1/2 全程没有一次写过。所以把它提到 Phase 2 现在做——不等学会 tactic，因为写陈述不需要 tactic。
@@ -14,6 +15,9 @@
 
 > 判据在 rep 2 时改过一次。原来写「文件 ≤ 80 行」，结果 rep 2 总行 114、代码行只有 32——
 > 行数上限逼人删注释，方向反了。改为约束有效代码。
+>
+> rep 5 起多一条**证伪判据**：凡在 docstring 里声称「某假设多余」「某换法不改语义」，
+> 要么写出那一行证明，要么标明「未验证」。主张和证据必须分开——这正是本仓审别人的标准。
 
 ## 怎么编译
 
@@ -156,9 +160,62 @@ tie-break 序，那是数学没要求的东西。于是把排序做成**定理�
 现按文件产出 `<name>.olean`；`LEAN_PATH` 前置 gym 目录本身，使同目录 import 可解析。
 oleans 已被根 `.gitignore` 排除。
 
+## rep 5 — 第一条证明（2026-12-05）
+
+跳过 rep 4（假设收紧），因为**真正的必要性只能由证明失败来证明**：rep 4 想问
+「`[DecidableEq α]` 是否必要」，而在没写过证明之前，任何答案都只是口味。
+
+### 证了四条
+
+| 声明 | 行数 | 用什么 |
+|---|---|---|
+| `weight_congr`（rep 2） | 1 | `Subsingleton.elim`（proof irrelevance） |
+| `indep_foldl`（新增） | 10 | 对 `List` 归纳 + `split_ifs` |
+| `greedy_indep`（rep 3） | 1 | `simpa [greedy] using indep_foldl M l ∅ (by simp)` |
+| `greedy_subset_ground`（rep 3） | 1 | `(greedy_indep M l).subset_ground` |
+
+```lean
+theorem indep_foldl (M : Matroid α) (l : List α) :
+    ∀ s : Finset α, M.Indep (↑s : Set α) → M.Indep (↑(l.foldl (greedyStep M) s) : Set α) := by
+  induction l with
+  | nil => intro s hs; simpa using hs
+  | cons e l ih =>
+    intro s hs
+    simp only [List.foldl_cons]
+    apply ih
+    unfold greedyStep
+    split_ifs with h
+    · exact h
+    · exact hs
+```
+
+### 三件证明才会教的事
+
+1. **`foldl` 的不变式必须对任意起始状态陈述。** 只想 `∅` 出发，归纳假设在
+   `s = insert e s` 处用不上。这是 `indep_foldl` 存在的唯一理由，也是 `foldl` 类证明的
+   经典卡点。
+2. **`↑(∅ : Finset α)` 与 `∅ : Set α` 不是定义相等的。** `M.empty_indep : M.Indep ∅`
+   直接传给要求 `M.Indep ↑∅` 的位置会报 `Application type mismatch`，需要一次 `simp`。
+   一句话的强制转换，但陈述里永远看不到、证明里永远出现——这就是 rep 5 与 rep 1–3
+   的差别所在。
+3. **写下的自我修正是可以被机器验证的。** rep 3 里我说「`hl` 多余，它是
+   `greedy_indep` 的推论」——当时只是判断，现在是 `exact (greedy_indep M l).subset_ground`
+   一行。**主张与证据分开了**，这也顺手把新判据（见上）立了起来。
+
+### 还剩 7 条 sorry
+
+| 文件 | 剩余 |
+|---|---|
+| `MatroidWeight.lean` | 2（`exists_isBase_maxWeight`、`isMaxWeight_of_exchange`） |
+| `MatroidWeightFinite.lean` | 3（放宽版两条 + `subtype_form_iff`） |
+| `MatroidGreedy.lean` | 2（`greedy_isBase`、`greedy_maxWeight`） |
+
+`greedy_maxWeight` 是这套里真正的硬骨头（基交换 + 排序论证），预计不是一两小时。
+
 ## 阶梯（未做）
 
 | rep | 内容 | 为什么放后面 |
 |---|---|---|
-| 4 | 收紧假设集：哪些 `[DecidableEq]`、`[Fintype]` 是真正必要的 | 需要前三条先能编译，才有得比较 |
-| 5 | 证明而非陈述：挑一条（最可能是 `greedy_indep`）真写出来 | gym 到此为止才需要 tactic；这也是 Phase 3 的真正入口 |
+| 4 | 收紧假设集：哪些 `[DecidableEq]`、`[Fintype]` 是真正必要的 | 推迟——只有证明失败才能说明必要性；`greedy_indep` 已证明不需要 `[DecidableEq]` 之外的东西，`greedy_isBase` 会是更好的试金石 |
+| 6 | 证 `greedy_isBase`（贪心输出是极大独立集） | 需要「极大独立 ⇒ 基」，Mathlib 侧要查 `IsBase` 的特征引理 |
+| 7 | 证 `greedy_maxWeight` | 最硬：基交换 + 排序归纳 |

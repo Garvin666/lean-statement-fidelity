@@ -27,6 +27,10 @@ Design decisions, and what each costs:
     it is the price of using `Finset` as the state. Whether it can be dropped is rep 4.
 
 Measured on mathlib @ d13f23b7, Lean v4.34.1.
+
+Rep 5 (same day) proved three of the declarations below in place — `indep_foldl`,
+`greedy_indep`, `greedy_subset_ground`. The statement-only phase of the gym is over for
+those three; `greedy_isBase` and `greedy_maxWeight` are still `sorry`.
 -/
 import MatroidWeightFinite
 
@@ -52,10 +56,34 @@ be read and questioned. -/
 noncomputable def greedy (M : Matroid α) (l : List α) : Finset α :=
   l.foldl (greedyStep M) ∅
 
+/-- Any fold of `greedyStep` that starts from an independent state stays independent.
+
+This is the induction behind `greedy_indep`, and it has to be stated in this generalised
+form: the starting state `s` is universally quantified, because the induction hypothesis is
+applied at `s = insert e s`, not at `∅`. Stating it only for `∅` would leave the hypothesis
+too weak to use — the usual way a first proof attempt about `foldl` gets stuck. -/
+theorem indep_foldl (M : Matroid α) (l : List α) :
+    ∀ s : Finset α, M.Indep (↑s : Set α) → M.Indep (↑(l.foldl (greedyStep M) s) : Set α) := by
+  induction l with
+  | nil => intro s hs; simpa using hs
+  | cons e l ih =>
+    intro s hs
+    simp only [List.foldl_cons]
+    apply ih
+    unfold greedyStep
+    split_ifs with h
+    · exact h
+    · exact hs
+
 /-- **The greedy set is independent**, for every list and every matroid: the step only adds
-an element when independence is preserved, and `∅` is independent. -/
+an element when independence is preserved, and `∅` is independent.
+
+Proved (rep 5), not `sorry`. Note the `by simpa using M.empty_indep` in the proof: the empty
+*`Finset`* coerced to a `Set` is not definitionally the empty set, so `M.empty_indep` does not
+apply to `↑(∅ : Finset α)` directly. A one-line coercion, but it is exactly the kind of thing
+that never appears in a statement and always appears in a proof. -/
 theorem greedy_indep (M : Matroid α) (l : List α) : M.Indep (↑(greedy M l) : Set α) := by
-  sorry
+  simpa [greedy] using indep_foldl M l ∅ (by simp)
 
 /-- **The greedy set stays inside the ground set** — with no hypothesis on the list.
 
@@ -63,10 +91,14 @@ An earlier draft carried `hl : ∀ e ∈ l, e ∈ M.E`. It was superfluous: inde
 containment in the ground set (`Indep.subset_ground`, `Basic.lean:554`), so an element
 outside `M.E` fails the test and is never added. The theorem is a direct corollary of
 `greedy_indep`. A hypothesis that cannot fail reads as reassurance and is really noise —
-the same over-specification that `greedy_isBase` below refuses for `hsorted`. -/
+the same over-specification that `greedy_isBase` below refuses for `hsorted`.
+
+Proved (rep 5), in one line: `(greedy_indep M l).subset_ground`. The single line is the
+evidence that the discarded hypothesis was doing no work — an argument in prose could not
+have settled it. -/
 theorem greedy_subset_ground (M : Matroid α) (l : List α) :
     (↑(greedy M l) : Set α) ⊆ M.E := by
-  sorry
+  exact (greedy_indep M l).subset_ground
 
 /-- **Greedy produces a base**, for any order of the ground elements.
 
