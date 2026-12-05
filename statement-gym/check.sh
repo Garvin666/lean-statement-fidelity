@@ -34,14 +34,27 @@ export LEAN_PATH="$LP"
 # `lean` reports "unknown module" when that `.olean` is absent, so gym-local imports are
 # built first — otherwise `check.sh MatroidWeightFinite.lean` on a fresh clone fails for a
 # reason that has nothing to do with the file under test.
-for f in "$@"; do
-  [ -f "$f" ] || continue
+#
+# The resolution has to be *transitive*, and depth-first: rep 12's file imports
+# `MatroidWeightRankFinite`, which imports `MatroidWeightFinite`, which imports `SymmExchange`.
+# Resolving only the direct import compiled the middle file before its own dependency existed,
+# and it failed with `unknown module prefix` — a failure two levels away from the file under test.
+# Lean forbids import cycles, so the recursion terminates.
+build_deps() {
+  local file="$1" dep
   while read -r dep; do
     [ -n "$dep" ] || continue
-    if [ -f "$HERE/$dep.lean" ] && [ ! -f "$HERE/$dep.olean" ]; then
+    [ -f "$HERE/$dep.lean" ] || continue
+    if [ ! -f "$HERE/$dep.olean" ]; then
+      build_deps "$HERE/$dep.lean"
       "$TC/bin/lean.exe" -o "$HERE/$dep.olean" "$HERE/$dep.lean" || exit $?
     fi
-  done < <(sed -n 's/^import \(.*\)$/\1/p' "$f")
+  done < <(sed -n 's/^import \(.*\)$/\1/p' "$file")
+}
+
+for f in "$@"; do
+  [ -f "$f" ] || continue
+  build_deps "$f"
 done
 
 status=0

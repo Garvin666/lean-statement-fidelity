@@ -9,11 +9,14 @@ rep 9 证了 `isMaxWeight_of_exchange` 的**必要方向**，并把充分方向*
 rep 10 把这个 Mathlib 没有的 Brualdi 定理证了出来，`isMaxWeight_of_exchange` 随之闭合。
 rep 11 把 rep 10 那句「有限性属于 `weight`」从断言变成检查：`[M.Finite]` 换成 `[M.RankFinite]`，
 证明照样过，且 `RankFinite` 严格弱于 `Finite`。
+rep 12 把 rep 11 自己留下的「未验证」标签撕掉：`[M.RankFinite]` 下的最大权基定理**是假的**，
+反例在 `MatroidWeightCounterexample.lean` 里 Lean 证过（`uniformOne` + `rampWeight`）。
 
-当前状态：32 条声明（30 条已证 / 2 条 `sorry`）、5 个定义、五个文件全部 `EXIT=0`、645 行有效代码。
+当前状态：34 条声明（32 条已证 / 2 条 `sorry`）、7 个定义、六个文件全部 `EXIT=0`、699 行有效代码。
 2 条 `sorry` 全在 rep 1——那个文件练的是**写陈述**，`sorry` 是设计的一部分，不是欠账，
 由 `audit-sorries.sh` 守着（别处出现一条就 `EXIT=1`）。
-其余全部机器验证，其中 `SymmExchange.lean` 补的是一条 Mathlib 里没有的定理。
+其余全部机器验证；`SymmExchange.lean` 补的是一条 Mathlib 里没有的定理，
+`MatroidWeightCounterexample.lean` 建的是一个 Mathlib 里没有的拟阵。
 
 > 早先写的「33 条定理/引理」是 `grep -o theorem` 数出来的，把 docstring 里提到 `theorem`
 > 的行也算了进去。rep 8 重数一遍，按行首声明关键字统计，是 25。数字改小不是删了东西。
@@ -64,6 +67,7 @@ bash statement-gym/check.sh statement-gym/MatroidWeight.lean
 bash statement-gym/check.sh statement-gym/MatroidWeightFinite.lean   # import SymmExchange
 bash statement-gym/check.sh statement-gym/MatroidGreedy.lean
 bash statement-gym/check.sh statement-gym/MatroidWeightRankFinite.lean  # rep 11；import MatroidWeightFinite
+bash statement-gym/check.sh statement-gym/MatroidWeightCounterexample.lean  # rep 12；import MatroidWeightRankFinite
 bash statement-gym/audit-sorries.sh                                  # 声明的 `sorry` 审计
 ```
 
@@ -77,6 +81,12 @@ rep 3 能 `import MatroidWeightFinite` 的原因。oleans 不入库。
 rep 10 起 `MatroidWeightFinite.lean` 会 `import SymmExchange`（跨文件，不再是 import Mathlib）。
 `check.sh` 因此加了一段**gym 内 import 的预编译**：否则在新克隆上单编一个文件会报
 `unknown module SymmExchange`——那是个和被测文件无关的失败。
+
+rep 12 又把这条预编译推到第二代：新文件 import `MatroidWeightRankFinite`，后者 import
+`MatroidWeightFinite`，再后者 import `SymmExchange`。原来那段只解析**直接** import，
+于是它会先编中间那个文件、再因为它的依赖还没有 olean 而死在
+`unknown module prefix 'MatroidWeightFinite'`——一个和被测文件隔了两层的失败。
+改成深度优先递归（`build_deps`）后，`check.sh <新文件>` 在新克隆上一次通过。
 
 ## rep 1 — 加权拟阵（2026-12-05）
 
@@ -638,6 +648,59 @@ rep 10 的结论是一句断言：「有限性属于 `weight`，不属于组合�
 `audit-sorries.sh`：只允许 `MatroidWeight.lean` 有 `sorry` 且必须正好 2 条，其余任何文件
 出现一条就 `EXIT=1`。正负两向都测过（负向：临时插一条 `sorry` → `FAIL`）。
 
+## rep 12 — 反例：`[M.RankFinite]` 下的最大权基定理是假的（2026-12-05）
+
+rep 11 以一个「未验证」收尾：说 `exists_isBase_maxWeight` 不能像充分方向那样松到
+`[M.RankFinite]`，理由是那样基可能无穷多、`Finset.exists_max_image` 无从取极值。本仓审别人时
+挑的毛病之一，正是「docstring 里的断言没有机器检查」；这条断言在自己家里也得同样对待。
+
+**反例成立。** 新文件 `MatroidWeightCounterexample.lean`：
+
+| 声明 | 内容 | 有效代码 |
+|---|---|---|
+| `weight_singleton` | `weight w (h : ({a} : Set α).Finite) = w a` | 5 |
+| `rampWeight` | `k ↦ 1 - 1/(k+1)`：严格增、上界 `1`、取不到 `1` | 1 |
+| `uniformOne` | `ℕ` 上的秩 1 均匀拟阵（基 = `ncard = 1` 的集合） | 14 |
+| `uniformOne_rankFinite` | 它是 `RankFinite` | 2 |
+| `exists_isBase_maxWeight_rankFinite_fails` | `[M.RankFinite]` 版的最大权基定理为假 | 26 |
+
+主定理的论证只有一句：每条基都是单点集 `{a}`，权为 `rampWeight a < 1`；而 `{a+1}` 也是基，
+权严格更大。所以没有最重的基。
+
+### Mathlib 没有均匀拟阵，绕过去比造出来便宜
+
+`grep -rn "def uniform" Mathlib/Combinatorics/Matroid/` 是空的；`Constructions.lean` 只有
+`loopyOn`、`freeOn`、`uniqueBaseOn`。
+
+入口是 `Matroid.ofExistsFiniteIsBase`（`IndepAxioms.lean:496`）——**直接给基谓词**，附上交换性、
+一个有限基、基 ⊆ 地面集，产物按构造就是 `RankFinite`（`ofExistsFiniteIsBase_rankFinite`，`:515`）。
+基谓词由我们钉死，于是「基的刻画」是定义相等的（`ofExistsFiniteIsBase_isBase`，`:511`，是 `rfl`），
+不需要任何极大性论证。若改从 `IndepMatroid` 定义（独立集 = `encard ≤ 1`），就还得多证一条
+maximality 公理——那才是真正费力的地方。
+
+交换性只需一行数学：两条基都是单点集，被换掉的那个元素就是另一条基的全部，换完 `ncard` 仍是 `1`。
+
+### 两件撞到的事
+
+1. **`infer_instance` 找不到这个 `RankFinite` 实例**，`unfold uniformOne; infer_instance` 也不行，
+   报 `synthInstanceFailed`。但把同一个实例**显式套用**
+   （`Matroid.ofExistsFiniteIsBase_rankFinite Set.univ (fun B => B.ncard = 1) _ _ _`）就过。
+   差别在类型类解析的匹配方式：它不会为了对齐实例头去展开 `uniformOne` 这个 def，而 elaborator
+   在检查一个带洞的项与目标的 defeq 时会展开。这不是「实例缺失」，是「实例发现不到」。
+2. **`hB : uniformOne.IsBase B` 可以直接当 `B.ncard = 1` 用**（`have hB1 : B.ncard = 1 := hB`），
+   因为 `ofExistsFiniteIsBase_isBase` 是 `rfl`。这正是「用基谓词定义」买到的东西——若从独立集
+   定义，这里就要先证一条 `IsBase ↔ ncard = 1`。
+
+### 这条反例究竟证伪了什么
+
+证伪的是**存在性方向**的 `[M.RankFinite]` 版本：`∃ B, ∀ B', weight B' ≤ weight B` 在
+`uniformOne` 上不成立。它不证伪 rep 11 的 `exchange_of_isMaxWeight_rankFinite`——交换条件仍然
+等价于**局部**最优；反例说明的是，当基集无穷、上确界取不到时，「没有改进的单次交换」严格弱于
+「全局最大权」。这是关于**目标函数**的结论，不是关于交换公理的。
+
+于是 rep 11 那句「同一个 `[M.Finite]`、两种性质」有了第二个方向的证据：在充分方向上它是编码税
+（可退且已退），在存在性定理里它是数学内容（不可退——退了命题就假）。
+
 ## 阶梯
 
 | rep | 内容 | 状态 / 为什么放后面 |
@@ -648,5 +711,6 @@ rep 10 的结论是一句断言：「有限性属于 `weight`，不属于组合�
 | 8 | 证 `exists_isBase_maxWeight`（rep 2 那条）+ `subtype_form_iff` | **已完成**（rep 8，走 B 路：候选集 `Finset.powerset.filter` + `Finset.exists_max_image`；`subtype_form_iff` 不需要 `rw`）。A 路（排序后调 `greedy_maxWeight`）不必再试 |
 | 9 | 证 `isMaxWeight_of_exchange` | **已完成**（rep 9 归约 + rep 10 补上 Brualdi）。逆命题 `exchange_of_isMaxWeight` 在 rep 9 就已证，且一条交换公理都没用 |
 | 10 | 证 Brualdi 对称交换（`A - a + b` 与 `B - b + a` 同时为基） | **已完成**（rep 10，`SymmExchange.lean`，59 行，无有限性假设）。路线不是交替路径，是 `fundCircuit` + 一个超平面论证 |
-| 11 | `[M.Finite] → [M.RankFinite]`：把 rep 10 的断言变成检查 | **已完成**（`MatroidWeightRankFinite.lean`，4 条声明、73 行）。充分方向能退，存在性方向不能退（反例未验证） |
-| 12 | 回填 rep 1 的两条 `sorry` | **决定：不做**。那两条是「陈述先于证明」的记录，不是欠账；`audit-sorries.sh` 把「允许 2 条」变成可执行检查，写成 PASS/FAIL 而不是散文 |
+| 11 | `[M.Finite] → [M.RankFinite]`：把 rep 10 的断言变成检查 | **已完成**（`MatroidWeightRankFinite.lean`，4 条声明、73 行）。充分方向能退；存在性方向不能退，反例见 rep 12 |
+| 12 | 把 rep 11 的「反例未验证」变成定理 | **已完成**（`MatroidWeightCounterexample.lean`，5 条声明、54 行）。自建 `uniformOne`（Mathlib 无均匀拟阵）+ `rampWeight`；`[M.RankFinite]` 版的最大权基定理被证伪 |
+| 13 | 回填 rep 1 的两条 `sorry` | **决定：不做**。那两条是「陈述先于证明」的记录，不是欠账；`audit-sorries.sh` 把「允许 2 条」变成可执行检查，写成 PASS/FAIL 而不是散文 |

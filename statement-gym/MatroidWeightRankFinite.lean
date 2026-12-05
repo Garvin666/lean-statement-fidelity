@@ -29,10 +29,13 @@ single base `∅`, so it is `RankFinite` and not `Finite`.
 The same relaxation is *not* available for `exists_isBase_maxWeight` (rep 2/rep 8), and the
 reason is instructive: there `[M.Finite]` is not typing the objective but bounding the candidate
 set, because the proof takes a maximum with `Finset.exists_max_image`. Under `[M.RankFinite]`
-there may be infinitely many bases and the maximum need not be attained — a rank-`n` uniform
+there may be infinitely many bases and the maximum need not be attained — a rank-one uniform
 matroid on an infinite ground set with weights approaching `1` from below has no heaviest base.
-**Unverified**: the counterexample is described, not formalised, and is recorded as the open end
-of this rep rather than as a result.
+
+That was **Unverified** when this rep closed, which is exactly the label this repository audits
+other developments for. Rep 12 removed the label: `MatroidWeightCounterexample.lean` builds the
+matroid (`uniformOne`) and the weight (`rampWeight`), and
+`exists_isBase_maxWeight_rankFinite_fails` proves the `[M.RankFinite]` version false.
 
 Measured on mathlib @ d13f23b7, Lean v4.34.1.
 -/

@@ -104,10 +104,12 @@ statement-gym 原写在 Phase 3 的过渡件里，2026-12-05 提前到 Phase 2�
 - **脚本 3 个**：`probe.sh`（半通用）、`run-comparator.sh`、`PrintAxioms.lean`（isp 专用）
 - **环境**：Windows + WSL2，Lean `v4.34.1`；源码版 comparator 已跑通，
   模板版 `lake comparator`（需 ≥ `v4.35.0-rc2`）**未验证**
-- **statement-gym**：32 条声明（30 已证 / 2 `sorry`，全在 rep 1 且按设计保留），
-  5 个文件从零全编 `EXIT=0`。rep 10 证出了 Mathlib 缺的 Brualdi 对称交换
+- **statement-gym**：34 条声明（32 已证 / 2 `sorry`，全在 rep 1 且按设计保留），
+  6 个文件从零全编 `EXIT=0`。rep 10 证出了 Mathlib 缺的 Brualdi 对称交换
   （记录见 `output/mathlib-缺库记录-拟阵对称交换.md`，只记录不提交上游）；
-  rep 11 把充分方向的 `[M.Finite]` 松到 `[M.RankFinite]`，并证了这个放松是严格的
+  rep 11 把充分方向的 `[M.Finite]` 松到 `[M.RankFinite]`，并证了这个放松是严格的；
+  rep 12 证伪了存在性方向的同一放松——自建秩 1 均匀拟阵（Mathlib 无）+ 权重 `1-1/(k+1)`，
+  没有最重的基
 
 ## 八、记录约定
 
