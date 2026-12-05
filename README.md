@@ -8,7 +8,8 @@
 > Palomar 式（论文级、带 comparator 验收）的 Lean 4 形式化项目，其形式化终点
 > 与论文主张之间的距离，究竟是什么、有多大、有没有被写下来。
 
-对外仓库 `Garvin666/lean-formalization-audit` 是这个研究的一次切片，不是研究本身。
+对外仓库 [`Garvin666/lean-formalization-audit`](https://github.com/Garvin666/lean-formalization-audit)
+是这个研究的一次切片，不是研究本身。
 
 ## 一、核心问题
 
@@ -94,7 +95,7 @@ statement-gym 原写在 Phase 3 的过渡件里，2026-12-05 提前到 Phase 2�
 | 内容 | 位置 | 是否随仓公开 |
 |---|---|---|
 | 本仓（研究本体：纲领 + 笔记 + 练习） | 本仓 | 是（2026-12-05 起） |
-| 审计案例（可复现） | `Garvin666/lean-formalization-audit` | 是（MIT） |
+| 审计案例（可复现） | [`Garvin666/lean-formalization-audit`](https://github.com/Garvin666/lean-formalization-audit) | 是（MIT） |
 | 研究笔记（含缺库记录） | `output/` | 是 |
 | 陈述/证明练习 | `statement-gym/` | 是 |
 | 分析报告 / 工作报告 | 本机知识库 `30-产出/` | 否 |
@@ -120,3 +121,11 @@ statement-gym 原写在 Phase 3 的过渡件里，2026-12-05 提前到 Phase 2�
 - 每日过程 → `.workbuddy/memory/YYYY-MM-DD.md`（append-only）
 - 长期事实 → `.workbuddy/memory/MEMORY.md`（就地更新）
 - 上游 `formal-math/` 一律**只读**，不开 issue、不提 PR
+- **每个 rep 收尾即推**（2026-12-05 定，公开仓后的默认动作）：先
+  `bash statement-gym/audit-sorries.sh` 过闸，绿了再 `git push origin main`。
+  不再每次问「要不要推」——问的是要不要改结论，不是要不要同步。
+
+## 九、许可
+
+MIT，见 `LICENSE`。`statement-gym/` 的 Lean 代码、`output/` 的笔记与本人撰写的 README
+文本一体适用；引用的上游论文与 Lean 源码版权属原作者，此处仅作引证与批评之用。
