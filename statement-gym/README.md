@@ -4,15 +4,19 @@
 陈述层的练习已经做到头：`greedy_indep` 的第一条证明反过来检验了前几个 rep 的假设是否真的需要。
 rep 6 证了 `greedy_isBase`，第一条需要数学想法（而不只是强制转换）的证明。
 rep 7 证了 `greedy_maxWeight`，`MatroidGreedy.lean` 至此 **0 `sorry` / 0 warning**。
-rep 8 证了 rep 2 的 `exists_isBase_maxWeight` 与 `subtype_form_iff`，rep 2 只剩一条 `sorry`。
-rep 9 证了那条定理的**必要方向**，并把充分方向**归约到 Brualdi 对称交换**（Mathlib 没有）。
+rep 8 证了 rep 2 的 `exists_isBase_maxWeight` 与 `subtype_form_iff`。
+rep 9 证了 `isMaxWeight_of_exchange` 的**必要方向**，并把充分方向**归约到 Brualdi 对称交换**。
+rep 10 把这个 Mathlib 没有的 Brualdi 定理证了出来，`isMaxWeight_of_exchange` 随之闭合。
 
-当前状态：28 条声明（25 条已证 / 3 条 `sorry`），5 个定义，三个文件全部 `EXIT=0`，505 行有效代码。
-3 条 `sorry` 里有 2 条按设计保留（rep 1 练的是写陈述，不是证明），真正的欠账是
-`isMaxWeight_of_exchange`——而 rep 9 之后，欠账只剩一条**点名的定理**，不再是一团迷雾。
+当前状态：28 条声明（26 条已证 / 2 条 `sorry`）、5 个定义、四个文件全部 `EXIT=0`、572 行有效代码。
+2 条 `sorry` 全在 rep 1——那个文件练的是**写陈述**，`sorry` 是设计的一部分，不是欠账。
+其余全部机器验证，其中 `SymmExchange.lean` 补的是一条 Mathlib 里没有的定理。
 
 > 早先写的「33 条定理/引理」是 `grep -o theorem` 数出来的，把 docstring 里提到 `theorem`
 > 的行也算了进去。rep 8 重数一遍，按行首声明关键字统计，是 25。数字改小不是删了东西。
+> rep 10 撞到同一类错误的第二种形态：docstring 里**以 `theorem` 开头的折行散文**也会被
+> `grep -c` 算成声明（三个文件各有一处），已把这三行改写。现在的 28 是「去掉注释后的第 0 列
+> 声明关键字」数，脚本与 `grep` 两种数法首次一致。
 
 存在的理由：研究纲领（根 `README.md` 第五节）认定 Phase 3 的卡点是能力方向从**读声明**换成**写声明**，
 而 Phase 1/2 全程没有一次写过。所以把它提到 Phase 2 现在做——不等学会 tactic，因为写陈述不需要 tactic。
@@ -52,8 +56,9 @@ rep 9 证了那条定理的**必要方向**，并把充分方向**归约到 Brua
 ## 怎么编译
 
 ```bash
+bash statement-gym/check.sh statement-gym/SymmExchange.lean          # rep 10；gym 内无依赖
 bash statement-gym/check.sh statement-gym/MatroidWeight.lean
-bash statement-gym/check.sh statement-gym/MatroidWeightFinite.lean   # rep 3 依赖它的 olean
+bash statement-gym/check.sh statement-gym/MatroidWeightFinite.lean   # import SymmExchange
 bash statement-gym/check.sh statement-gym/MatroidGreedy.lean
 ```
 
@@ -63,6 +68,10 @@ bash statement-gym/check.sh statement-gym/MatroidGreedy.lean
 
 脚本按文件产出 `.olean`（`lean` 默认不产），并把 gym 目录放进 `LEAN_PATH`——这是
 rep 3 能 `import MatroidWeightFinite` 的原因。oleans 不入库。
+
+rep 10 起 `MatroidWeightFinite.lean` 会 `import SymmExchange`（跨文件，不再是 import Mathlib）。
+`check.sh` 因此加了一段**gym 内 import 的预编译**：否则在新克隆上单编一个文件会报
+`unknown module SymmExchange`——那是个和被测文件无关的失败。
 
 ## rep 1 — 加权拟阵（2026-12-05）
 
@@ -516,6 +525,74 @@ rep 8 把「权重两两不同时可用单向交换证」标了 `Unverified`。r
 `weight_insert_sdiff` 是加权层一直缺的那条求和引理（rep 1–8 所有「这个交换更重」的说法
 都只是 prose）。有了它，「更重」变成一个能加减的等式；没有它，充分方向的证明连第一行都写不下去。
 
+## rep 10 — Brualdi 对称交换：Mathlib 的空白，59 行补上（2026-12-05）
+
+新文件 `SymmExchange.lean`，一条定理 `exists_symmExchange`，`sorry` 为 0。`MatroidWeightFinite.lean`
+`import` 它之后，`isMaxWeight_of_exchange` 的 `sorry` 一并消失——**整个 gym 的真欠账清零**。
+
+```lean
+theorem exists_symmExchange {M : Matroid α} {A C : Set α} (hA : M.IsBase A) (hC : M.IsBase C)
+    {a : α} (ha : a ∈ A \ C) :
+    ∃ b ∈ C \ A, M.IsBase (insert a (C \ {b})) ∧ M.IsBase (insert b (A \ {a}))
+```
+
+### 为什么比预想的便宜
+
+rep 9 把缺口点名为「Mathlib 没有 Brualdi」，很容易读成「要造一套交替路径理论」。不是：
+`fundCircuit` 那条路 Mathlib 已经铺到只剩最后一步。
+
+| 需要的东西 | Mathlib 现成的 |
+|---|---|
+| 基本回路存在 | `IsBase.fundCircuit_isCircuit`（`Circuit.lean:272`） |
+| 基本回路唯一 | `IsCircuit.eq_fundCircuit_of_subset`（`Circuit.lean:277`） |
+| `b ∈ fundCircuit a C ↔ Indep (insert a C \ {b})` | `Indep.mem_fundCircuit_iff`（`Circuit.lean:262`） |
+| 回路去掉一点，该点仍在闭包里 | `IsCircuit.mem_closure_sdiff_singleton_of_mem`（`Circuit.lean:363`） |
+| 换一个元素仍是基 | `IsBase.exchange_base_of_notMem_closure`（`Closure.lean:448`） |
+
+剩下的是**一个超平面论证**，五行数学：
+
+1. `F := M.fundCircuit a C`：`a ∈ F`，且 `F \ {a} ⊆ C`；
+2. `a ∉ M.closure (A \ {a})`——否则 `insert a (A \ {a}) = A` 相关；
+3. 若 `F \ {a}` 落在该闭包里，`M.closure (F \ {a})` 也落在里面；但 `F` 是回路，`a ∈ M.closure (F \ {a})`，矛盾；
+4. 于是有 `b ∈ F \ {a}` 落在闭包外。`insert b (A \ {a})` 由 `exchange_base_of_notMem_closure` 是基；
+   `insert a (C \ {b})` 是基，因为 `Indep.mem_fundCircuit_iff` 说的恰好就是 `insert a C \ {b}` 独立，
+   而它的闭包是全空间（`C` 张成，`b ∈ M.closure (C \ {b})`）。
+
+### 结论：有限性属于 `weight`，不属于组合学
+
+定理里**没有** `[M.Finite]`、没有 rank、没有归纳。`isMaxWeight_of_exchange` 的 `[M.Finite]`
+是 `weight`（对 `Finset` 求和）的需要，不是拟阵论证的需要。这句话现在是类型签名。
+
+这正好回答 rep 9 报告里留的「未决」：当时猜 `isMaxWeight_of_symmExchange` 可能只需
+`[M.RankFinite]`。答案更彻底——**Brualdi 这一层什么有限性都不要**，`[M.Finite]` 只出现在加权层。
+
+### 四件撞到的事
+
+1. **`▸` 只朝等式的左边改写。** `h : a = b` 时 `h ▸ hbC`（`hbC : b ∈ C`）报
+   `invalid ▸ notation`：它抽象的是 `a`，而 `b ∈ C` 里没有 `a`。要写 `h.symm ▸ hbC`。
+   这不是笔误，是 `▸` 的方向语义——`Eq.rec` 消掉的是左边那个。
+2. **lambda 的绑定变量类型可能推不出来。** `Set.insert_sdiff_singleton_comm (fun h => …) C` 里
+   `h` 的类型是元变量：引理的 `a b` 是隐式的，本应从 lambda **之后**的参数（`C`）推出来，
+   但 elaboration 在读 lambda 时还没有它们。先把 `a ≠ b` 单独 `have` 出来再传，问题消失。
+3. **`insert_sdiff_singleton` / `insert_eq_of_mem` 在 `Set` 命名空间**
+   （`Order/BooleanAlgebra/Set.lean:576`），裸写报 unknown identifier。
+4. **`M.subset_closure` 的第三位是 autoParam**（`X ⊆ M.E` 的默认证明），不是被应用的成员。
+   `M.subset_closure X hx` 会被读成「把 `hx` 当子集证明传」。必须写 `M.subset_closure X hX hx`。
+
+### 两处结构性的后果
+
+1. **`isMaxWeight_of_exchange` 必须搬到文件末尾。** 它原来在 `MatroidWeightFinite.lean`
+   开头（rep 2 的第二节），现在依赖 `isMaxWeight_of_symmExchange`，而 Lean 没有前向声明。
+   搬动本身没改陈述一个字——`git show` 里那条定理的签名一字未动。
+2. **`check.sh` 要认 gym 内依赖。** 跨文件 `import` 让「单编一个文件」在新克隆上失败，
+   且失败原因与被测文件无关。加了预编译（见「怎么编译」）。
+
+### 一个可上游的观察（不做）
+
+这条定理 Mathlib 里确实没有，且形态是 Mathlib 喜欢的（无有限性、一行签名）。但本仓的规矩是
+上游 `anthropics/formal-math` **只读**、不开 issue、不提 PR，所以这里只记录、不提交。
+要不要另找途径送上去，是仓库之外的决定。
+
 ## 阶梯
 
 | rep | 内容 | 状态 / 为什么放后面 |
@@ -524,6 +601,7 @@ rep 8 把「权重两两不同时可用单向交换证」标了 `Unverified`。r
 | 6 | 证 `greedy_isBase` | **已完成**（rep 6，走闭包路线） |
 | 7 | 证 `greedy_maxWeight` | **已完成**（rep 7，前缀归纳）。`MatroidGreedy.lean` 至此 0 `sorry` / 0 warning |
 | 8 | 证 `exists_isBase_maxWeight`（rep 2 那条） | **已完成**（rep 8，走 B 路：候选集 `Finset.powerset.filter` + `Finset.exists_max_image`）。A 路（排序后调 `greedy_maxWeight`）不必再试 |
-| 9 | 证 `isMaxWeight_of_exchange` | **一半完成**（rep 9）：逆命题 `exchange_of_isMaxWeight` 已证；充分方向在 `isMaxWeight_of_symmExchange` 里**只差 Brualdi 对称交换一个假设**。rep 8 的「权重两两不同」捷径已被证伪 |
-| 10 | 证 Brualdi 对称交换（`A - a + b` 与 `B - b + a` 同时为基） | 未做。这是 Mathlib 的空白，也是 rep 9 之后唯一挡在 `isMaxWeight_of_exchange` 前面的东西。可能路线：fundamental circuit + 交替路径。成本在「一条引理」以上 |
+| 9 | 证 `isMaxWeight_of_exchange` | **已完成**（rep 9 归约 + rep 10 补上 Brualdi）。逆命题 `exchange_of_isMaxWeight` 在 rep 9 就已证，且一条交换公理都没用 |
+| 10 | 证 Brualdi 对称交换（`A - a + b` 与 `B - b + a` 同时为基） | **已完成**（rep 10，`SymmExchange.lean`，59 行，无有限性假设）。路线不是交替路径，是 `fundCircuit` + 一个超平面论证 |
 | 11 | 证 `subtype_form_iff` | **已完成**（并入 rep 8，且不需要 `rw`） |
+| 12 | 回填 rep 1 的两条 `sorry` | **可做但不该现在做**。两条定理在 `[M.Finite]` 下都已证（`exists_isBase_maxWeight`、`isMaxWeight_of_exchange`），rep 1 只在 `[Fintype α]` 下陈述，`finite_of_fintype` 一桥即可。但 rep 1 的 `sorry` 是**设计**：那个文件练写陈述，证明填进去反而抹掉「陈述先于证明」的记录。要不要清零是仓库的口味问题，不是技术问题 |

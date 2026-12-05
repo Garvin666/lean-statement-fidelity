@@ -31,6 +31,7 @@ reading the API does not give you:
 
 Measured on mathlib @ d13f23b7, Lean v4.34.1.
 -/
+import SymmExchange
 import Mathlib.Combinatorics.Matroid.Basic
 import Mathlib.Basic.Real.Basic
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
@@ -125,60 +126,14 @@ theorem exists_isBase_maxWeight (M : Matroid α) [M.Finite] (w : α → ℝ) :
         rw [weight, htofin B hB.finite]]
   exact hmax _ ((hmem _).2 (by rw [hB'.finite.coe_toFinset]; exact hB'))
 
-/-- **Single-exchange optimality is global optimality** (finite ground set version).
-
-The mathematical content of rep 1 is unchanged; only the scope moved to `[M.Finite]`.
-`B.1` is the underlying set of the base, and the hypothesis `f ∉ B.1` is still load-bearing
-for the reason recorded in rep 1: without it, `insert f (B \ {e}) = B` is a base and the
-condition would demand `w f ≤ w e` for unrelated `e, f ∈ B`.
-
-The greedy algorithm itself — sort the elements, fold, accept what keeps independence —
-was rep 3, and `greedy_maxWeight` (rep 7) proves optimality **without going through this
-theorem**. So this is no longer a step on the way to anything: it is a true statement about
-exchange-local optimality that the development does not use.
-
-Kept rather than deleted — deleting a statement is precisely the move this repository audits
-other developments for — but the honest label is "unused", and the theorem that made it
-unused is `greedy_maxWeight`. Nor can `greedy_maxWeight` discharge it: greedy produces one
-particular optimal base, while this theorem starts from an *arbitrary* exchange-local one.
-
-Rep 7 guessed that discharging this would "go through the base-exchange axiom directly". That
-guess is wrong — and so is the rep-8 follow-up (pairwise distinct weights). Both fail the same
-way, and rep 9 pinned it down: `M.IsBase.exchange` is **one-directional**. From
-`e ∈ B₁ \ B₂` it yields `y ∈ B₂ \ B₁` with `insert y (B₁ \ {e})` a base — the element *added*
-comes from the first base, the element *removed* is chosen existentially from the second. The
-argument needs both directions for the *same* pair `{e, f}`: an improving base
-`insert f (B \ {e})` to contradict the hypothesis, and a base `insert e (B' \ {f})` that stays
-optimal while moving closer to `B`.
-
-- **Distinct weights do not help.** Let `z` be the heaviest element of `B Δ B'` with `B'`
-  optimal. If `z ∈ B \ B'`, exchanging `z` into `B` does contradict the hypothesis — that half
-  works. But if `z ∈ B' \ B`, the only available exchange replaces `z` by a strictly *lighter*
-  element, producing a base strictly lighter than `B'`: nothing is contradicted. So the
-  `Unverified` shortcut recorded here in rep 8 is false, not merely unproved.
-- Ties break even the working half: `w y = w z` is compatible with both "`z` is heaviest" and
-  the hypothesis.
-
-What does close the gap is the **symmetric exchange theorem** (Brualdi): for bases `A, C` and
-`a ∈ A \ C` there is `b ∈ C \ A` with **both** `A - a + b` and `C - b + a` bases. It is absent
-from Mathlib — `grep -rn "Brualdi\|symmetric exchange" Mathlib/` is empty, and nothing under
-`Mathlib/Combinatorics/Matroid/` builds a base by inserting in both directions for one pair.
-`isMaxWeight_of_symmExchange` below takes exactly that statement as a hypothesis and proves this
-theorem from it in one induction; `exchange_of_isMaxWeight` proves the converse direction
-outright. So this `sorry` is not a missing three-line `simp`; it is one missing theorem, named. -/
-theorem isMaxWeight_of_exchange (M : Matroid α) [M.Finite] (w : α → ℝ)
-    (B : {B // M.IsBase B})
-    (h : ∀ e ∈ B.1, ∀ f, f ∉ B.1 → M.IsBase (insert f (B.1 \ {e})) → w f ≤ w e) :
-    ∀ B' : {B // M.IsBase B}, baseWeight M w B' ≤ baseWeight M w B := by
-  sorry
 
 /-- **The subtype encoding is a presentation, not a strengthening.**
 
 The left side quantifies over `{B // M.IsBase B}`; the right side quantifies over sets with
 an explicit `M.IsBase` hypothesis, which is how rep 1 was written. The two are equivalent —
-this is the statement that licenses reading `exists_isBase_maxWeight` above as the same
-theorem as rep 1's, and it is the kind of claim this repository audits other people's
-formalizations for making silently.
+this is the statement that licenses reading `exists_isBase_maxWeight` above as the
+same theorem as rep 1's, and it is the kind of claim this repository audits other
+people's formalizations for making silently.
 
 Proved (rep 8), and the proof is the point: neither direction needs a rewrite. `baseWeight M w
 ⟨B, hB⟩` is *definitionally* `weight w hB.finite`, so the two sides are not merely equivalent
@@ -252,9 +207,11 @@ theorem exchange_of_isMaxWeight (M : Matroid α) [M.Finite] (w : α → ℝ)
 /-- **Sufficiency holds once symmetric exchange is granted.**
 
 `isMaxWeight_of_exchange` is the statement that the exchange condition implies global
-optimality. It is not proved. This theorem identifies *exactly* what is missing: a hypothesis
-`hsymm` saying that for bases `A, C` and `a ∈ A \ C` there is `b ∈ C \ A` such that **both**
-`A - a + b` and `C - b + a` are bases.
+optimality. Rep 9 could not prove it and instead identified *exactly* what was missing: a
+hypothesis `hsymm` saying that for bases `A, C` and `a ∈ A \ C` there is `b ∈ C \ A` such that
+**both** `A - a + b` and `C - b + a` are bases. Rep 10 proved `hsymm` (as
+`StatementGym.exists_symmExchange`), so this theorem is now a reduction that has been completed,
+not a conditional restatement.
 
 Mathlib's `IsBase.exchange` supplies only one half — `A - a + b` is a base for some `b` — with
 `b` chosen existentially as a function of `a`. The argument below needs the *same* `b` to work
@@ -320,5 +277,61 @@ theorem isMaxWeight_of_symmExchange (M : Matroid α) [M.Finite] (w : α → ℝ)
           linarith
   intro B'
   exact key _ B'.1 B'.2 le_rfl
+
+/-- **Single-exchange optimality is global optimality** (finite ground set version).
+
+The mathematical content of rep 1 is unchanged; only the scope moved to `[M.Finite]`.
+`B.1` is the underlying set of the base, and the hypothesis `f ∉ B.1` is still load-bearing
+for the reason recorded in rep 1: without it, `insert f (B \ {e}) = B` is a base and the
+condition would demand `w f ≤ w e` for unrelated `e, f ∈ B`.
+
+The greedy algorithm itself — sort the elements, fold, accept what keeps independence —
+was rep 3, and `greedy_maxWeight` (rep 7) proves optimality **without going through this
+theorem**. So this is no longer a step on the way to anything: it is a true statement about
+exchange-local optimality that the development does not use.
+
+Kept rather than deleted — deleting a statement is precisely the move this repository audits
+other developments for — but the honest label is "unused", and the theorem that made it
+unused is `greedy_maxWeight`. Nor can `greedy_maxWeight` discharge it: greedy produces one
+particular optimal base, while this theorem starts from an *arbitrary* exchange-local one.
+
+Rep 7 guessed that discharging this would "go through the base-exchange axiom directly". That
+guess is wrong — and so is the rep-8 follow-up (pairwise distinct weights). Both fail the same
+way, and rep 9 pinned it down: `M.IsBase.exchange` is **one-directional**. From
+`e ∈ B₁ \ B₂` it yields `y ∈ B₂ \ B₁` with `insert y (B₁ \ {e})` a base — the element *added*
+comes from the first base, the element *removed* is chosen existentially from the second. The
+argument needs both directions for the *same* pair `{e, f}`: an improving base
+`insert f (B \ {e})` to contradict the hypothesis, and a base `insert e (B' \ {f})` that stays
+optimal while moving closer to `B`.
+
+- **Distinct weights do not help.** Let `z` be the heaviest element of `B Δ B'` with `B'`
+  optimal. If `z ∈ B \ B'`, exchanging `z` into `B` does contradict the hypothesis — that half
+  works. But if `z ∈ B' \ B`, the only available exchange replaces `z` by a strictly *lighter*
+  element, producing a base strictly lighter than `B'`: nothing is contradicted. So the
+  `Unverified` shortcut recorded here in rep 8 is false, not merely unproved.
+- Ties break even the working half: `w y = w z` is compatible with both "`z` is heaviest" and
+  the hypothesis.
+
+What does close the gap is the **symmetric exchange theorem** (Brualdi): for bases `A, C` and
+`a ∈ A \ C` there is `b ∈ C \ A` with **both** `A - a + b` and `C - b + a` bases. It is absent
+from Mathlib — `grep -rn "Brualdi\|symmetric exchange" Mathlib/` is empty, and nothing under
+`Mathlib/Combinatorics/Matroid/` builds a base by inserting in both directions for one pair.
+`isMaxWeight_of_symmExchange` above takes exactly that statement as a hypothesis and
+proves this theorem from it in one induction; `exchange_of_isMaxWeight` proves the converse
+direction
+outright. So rep 9's reading was that this `sorry` is not a missing three-line `simp` but
+one missing theorem, named.
+
+Rep 10 then proved that theorem (`SymmExchange.exists_symmExchange`, 59 lines of statement and
+proof, no finiteness).
+The `sorry` below is now discharged by applying `isMaxWeight_of_symmExchange` to it, so the
+naming was not a way of deferring the work — it was the whole remaining work. -/
+theorem isMaxWeight_of_exchange (M : Matroid α) [M.Finite] (w : α → ℝ)
+    (B : {B // M.IsBase B})
+    (h : ∀ e ∈ B.1, ∀ f, f ∉ B.1 → M.IsBase (insert f (B.1 \ {e})) → w f ≤ w e) :
+    ∀ B' : {B // M.IsBase B}, baseWeight M w B' ≤ baseWeight M w B :=
+  -- rep 10 supplies the missing hypothesis; rep 9's induction does the rest
+  isMaxWeight_of_symmExchange M w
+    (fun {A C} hA hC a ha => exists_symmExchange (A := A) (C := C) (a := a) hA hC ha) B h
 
 end StatementGym

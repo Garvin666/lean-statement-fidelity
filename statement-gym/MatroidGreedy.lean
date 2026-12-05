@@ -30,8 +30,8 @@ Measured on mathlib @ d13f23b7, Lean v4.34.1.
 
 Rep 5 (same day) proved three of the declarations below in place — `indep_foldl`,
 `greedy_indep`, `greedy_subset_ground`. Rep 6 proved `greedy_isBase`, which is the first
-theorem here whose proof needed a mathematical idea rather than a coercion: greedy returns a
-base *because* an element that fails the independence test lies in the closure of the state
+declaration here whose proof needed a mathematical idea rather than a coercion: greedy returns
+a base *because* an element that fails the independence test lies in the closure of the state
 that rejected it, and the state never shrinks. That argument forced the closure API into the
 development, which is the difference between stating "greedy returns a base" and knowing why
 it is true.

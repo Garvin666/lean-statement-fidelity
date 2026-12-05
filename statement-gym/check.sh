@@ -29,6 +29,21 @@ export LEAN_PATH="$LP"
 # `lean foo.lean` writes no olean unless `-o` is given, so a later rep could not `import`
 # an earlier one. Each file is compiled to `<name>.olean` beside its source; the gym
 # directory is on LEAN_PATH above, which is what makes the import resolve.
+#
+# A rep may `import` a gym-local module (`MatroidWeightFinite.lean` imports `SymmExchange`).
+# `lean` reports "unknown module" when that `.olean` is absent, so gym-local imports are
+# built first — otherwise `check.sh MatroidWeightFinite.lean` on a fresh clone fails for a
+# reason that has nothing to do with the file under test.
+for f in "$@"; do
+  [ -f "$f" ] || continue
+  while read -r dep; do
+    [ -n "$dep" ] || continue
+    if [ -f "$HERE/$dep.lean" ] && [ ! -f "$HERE/$dep.olean" ]; then
+      "$TC/bin/lean.exe" -o "$HERE/$dep.olean" "$HERE/$dep.lean" || exit $?
+    fi
+  done < <(sed -n 's/^import \(.*\)$/\1/p' "$f")
+done
+
 status=0
 for f in "$@"; do
   case "$f" in
