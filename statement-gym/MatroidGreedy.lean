@@ -308,11 +308,18 @@ API check (done at rep 6 — names verified, nothing beyond that):
   `R (l.get a) (l.get b)`. With `R a b := w b ≤ w a` that reads `w (l.get b) ≤ w (l.get a)` —
   exactly the load-bearing comparison, so the route does not need a lexicographic-domination
   argument after all.
-* Not checked: the rank bookkeeping (`r (L (k+1))` against `r (L k)`), and how to name the
-  state after `k` steps. The second is the real design question. `greedy` is a single
-  `foldl`, so "after `k` steps" has to be phrased as `greedy M (l.take k)`; the induction
-  then relates `take (k+1)` to `take k`, and that bookkeeping — not the matroid theory — is
-  where the work will be. -/
+* Prefix states need no new definition. `List.foldl_append` together with
+  `List.take_append_drop` give
+
+  `greedy M l = (l.drop k).foldl (greedyStep M) (greedy M (l.take k))`
+
+  so `greedy M (l.take k)` *is* the state after `k` steps, and the induction over `k` can be
+  phrased entirely in `take`/`drop` terms. Also checked: `List.take_succ_cons` (to peel one
+  element off a prefix) and `List.drop_eq_nil_of_le` (to close the case `l.length ≤ k`).
+* Still not checked: the rank bookkeeping — comparing `r (L (k+1))` with `r (L k)` — and
+  which exchange lemma performs the repair in the dependent case (`IsBase.exists_insert_of_ssubset`
+  at `Basic.lean:726` looks close, but its exact shape was not read). That is the remaining
+  unknown, and it is a matroid-theory unknown rather than a Lean one. -/
 theorem greedy_maxWeight (M : Matroid α) [M.Finite] (w : α → ℝ) (l : List α)
     (hcover : ∀ e ∈ M.E, e ∈ l) (hsorted : l.Pairwise (fun a b => w b ≤ w a))
     (hB : M.IsBase (↑(greedy M l) : Set α)) :
