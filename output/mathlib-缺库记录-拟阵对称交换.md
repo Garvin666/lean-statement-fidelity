@@ -104,7 +104,7 @@ grep -rin "brualdi\|symmetric exchange\|symmExchange" Mathlib/     # 无输出
 ## 五、复现
 
 ```bash
-cd "D:/Github/anthropicsformal-math（Lean 形式化数学）​"
+cd <本仓根目录>
 bash statement-gym/check.sh statement-gym/SymmExchange.lean      # EXIT=0，无 warning
 ```
 
