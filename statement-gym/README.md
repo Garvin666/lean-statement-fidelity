@@ -2,6 +2,9 @@
 
 前四个 rep 只练「写陈述」，不练证明。**rep 5 起跨过这条线**——不是放弃 gym 的定位，而是承认
 陈述层的练习已经做到头：`greedy_indep` 的第一条证明反过来检验了前几个 rep 的假设是否真的需要。
+rep 6 证了 `greedy_isBase`，第一条需要数学想法（而不只是强制转换）的证明。
+
+当前状态：20 条定理/引理，14 条已证，6 条 `sorry`；5 个定义；三个文件全部 `EXIT=0`。
 
 存在的理由：研究纲领（根 `README.md` 第五节）认定 Phase 3 的卡点是能力方向从**读声明**换成**写声明**，
 而 Phase 1/2 全程没有一次写过。所以把它提到 Phase 2 现在做——不等学会 tactic，因为写陈述不需要 tactic。
@@ -18,6 +21,25 @@
 >
 > rep 5 起多一条**证伪判据**：凡在 docstring 里声称「某假设多余」「某换法不改语义」，
 > 要么写出那一行证明，要么标明「未验证」。主张和证据必须分开——这正是本仓审别人的标准。
+>
+> **rep 6 再改一次，这次改的是判据的适用范围。** 40 行是「一条陈述」的尺度，不是「一条证明」的
+> 尺度：rep 6 只做了 `greedy_isBase` 一件事，却新增 **71 行**有效代码（文件从 35 → 106）。
+> 若照旧执行，唯一能达标的办法是把辅助引理内联进主证明——那恰好毁掉 rep 6 的主要产出
+> （把 `ite` 的 case split 关在不会重写 fold 的位置）。所以判据拆成两套：
+
+**陈述判据（rep 1–3）**
+
+- [ ] 有效代码 ≤ 40 行
+
+**证明判据（rep 5 起）**
+
+- [ ] headline 定理的**证明体** ≤ 15 代码行
+- [ ] 每条辅助引理的**证明体** ≤ 15 代码行，且 docstring 说明它为什么不能内联
+- [ ] 文件级不设上限——拆分会形成循环 import（步进引理必须与 `greedyStep` 同文件）
+
+> 这条修订本身值得记下来：判据一旦脱离它校准时的活动类型，就会开始逼人做反方向的事。
+> 「≤ 80 行」是这样被推翻的，「≤ 40 行」也是。和研究纲领里「读声明 → 写声明」的换挡
+> 是同一个现象，只不过发生在度量上——**度量和它度量的东西必须一起换**。
 
 ## 怎么编译
 
@@ -202,7 +224,7 @@ theorem indep_foldl (M : Matroid α) (l : List α) :
    `greedy_indep` 的推论」——当时只是判断，现在是 `exact (greedy_indep M l).subset_ground`
    一行。**主张与证据分开了**，这也顺手把新判据（见上）立了起来。
 
-### 还剩 7 条 sorry
+### rep 5 结束时的剩余
 
 | 文件 | 剩余 |
 |---|---|
@@ -212,10 +234,78 @@ theorem indep_foldl (M : Matroid α) (l : List α) :
 
 `greedy_maxWeight` 是这套里真正的硬骨头（基交换 + 排序论证），预计不是一两小时。
 
-## 阶梯（未做）
+## rep 6 — `greedy_isBase`：第一条需要数学想法的证明（2026-12-05）
 
-| rep | 内容 | 为什么放后面 |
+`MatroidGreedy.lean` 里 `greedy_isBase` 的 `sorry` 换成证明，**新增 5 条引理 + 1 条泛型归纳**，
+`sorry` 从 7 条降到 6 条。整个文件 `EXIT=0`，只剩 `greedy_maxWeight` 一条 `sorry`。
+
+### 三条候选路线，选闭包
+
+| 引理 | 位置 | 判断 |
 |---|---|---|
-| 4 | 收紧假设集：哪些 `[DecidableEq]`、`[Fintype]` 是真正必要的 | 推迟——只有证明失败才能说明必要性；`greedy_indep` 已证明不需要 `[DecidableEq]` 之外的东西，`greedy_isBase` 会是更好的试金石 |
-| 6 | 证 `greedy_isBase`（贪心输出是极大独立集） | 需要「极大独立 ⇒ 基」，Mathlib 侧要查 `IsBase` 的特征引理 |
-| 7 | 证 `greedy_maxWeight` | 最硬：基交换 + 排序归纳 |
+| `isBase_iff_maximal_indep` | `Basic.lean:627` | 要说「极大」——需要论证「再加任何元素就相关」，正是 `closure` 能免掉的那一步 |
+| `Indep.isBase_of_spanning` | `Closure.lean:911` | 先证 `Spanning`，等价于 `M.E ⊆ M.closure I`，绕一圈 |
+| `Indep.isBase_iff_ground_subset_closure` | `Closure.lean:457` | **选它**：只要 `M.Indep I` + `M.E ⊆ M.closure I`，且**无任何有限性要求** |
+
+### 证明的数学内核（这一段才是 rep 6 的产出）
+
+贪心为什么返回基？因为**被拒绝的元素落在拒绝它的那个状态的闭包里**。
+
+`e` 来了，若 `insert e s` 仍独立就加进来（`e` 在状态里）；否则 `s` 独立而 `insert e s` 不独立，
+这正是 `e ∈ M.closure s`（`Indep.mem_closure_iff`，`Closure.lean:367`）。再加上**状态从不缩小**，
+末态的闭包就包含了所有中间状态的闭包，于是每个地面元素都在末态闭包里。
+极大性论证要达到同一结论，还得处理「地面集是否有限」；闭包写法不用。
+
+### 六条新声明
+
+| 声明 | 作用 |
+|---|---|
+| `greedyStep_pos` / `greedyStep_neg` | 把 `ite` 的两个分支变成等式，供 `rw` |
+| `greedyStep_subset` | 状态从不缩小 |
+| `greedyStep_indep` | 步进保持独立 |
+| `greedyStep_mem_closure` | 承重：读过的地面元素落在新状态的闭包里 |
+| `foldl_closure` | 泛型后缀不变式：`∀ l s, Indep ↑s → ↑s ⊆ closure ↑(foldl f s) ∧ ∀ e ∈ l, e ∈ E → e ∈ closure ↑(foldl f s)` |
+
+**为什么要把步进函数的三条性质单独抽出来**：`greedyStep` 的体是一个 `ite`，在归约目标里它坐在
+`foldl` 的**参数位置**上。直接 `unfold` 会把 fold 函数一起展开，`split_ifs` 于是重写整个 fold，
+而不是只重写状态。把 case split 关进这三个引理里，展开就只发生在无害的位置。
+
+### 四件只有写证明才会撞到的事
+
+1. **`split_ifs` 会读局部上下文，自动消掉不可能的支。** 上下文里有 `h : c` 时，
+   `split_ifs with h'` 会报 `unused name: h'`，随后第二个 bullet 报 `No goals to be solved`——
+   因为 `¬c` 那一支已被 `h` 关掉。正确写法是 `split_ifs` 后只剩一个 `rfl`。
+   rep 5 的 `indep_foldl` 里 `with h` 能用，是因为那里两条支都需要。
+2. **`↑(insert e s) : Set α` 上的 `rcases` 会失败**，报 `Quot.lift ... is not an inductive datatype`。
+   得先 `simp only [Finset.mem_coe, Finset.mem_insert] at hx`，把成员关系推到 `Finset` 层。
+3. **`rcases … with rfl | _` 消掉的是哪一个变量不由你决定。** 在 `e = a` 上，它把 `a` 消掉、
+   留下 `e`，于是分支里写 `hstep_mem s a` 会报 `Unknown identifier a`。这不是笔误，是
+   `rfl` 模式的替换方向问题——陈述里永远看不出来。
+4. **linter 会替你证伪「假设多余」这类断言。** `foldl_closure` 触发
+   `automatically included section variable(s) unused`，说明这条泛型归纳**不需要** `[DecidableEq α]`。
+   加上 `omit [DecidableEq α] in` 后，签名里就写着「可判定性只属于 `greedyStep` 的 `Finset.insert`，
+   不属于 folding」。这正是 rep 5 立下的证伪判据想要的那种证据：不是我说它多余，是编译器说的。
+
+### 一处顺序细节
+
+`omit … in` 必须写在 docstring **之前**，否则 docstring 挂不到声明上，报
+`unexpected token 'omit'; expected 'lemma'`。
+
+### 这一节顺带落实的两件事
+
+- rep 3 里 `greedy_isBase` 的 docstring 声称「不要 `[M.Finite]`、不要排序」。现在这句话有机器证据：
+  `foldl_closure` 两条假设都没有，`greedy_isBase` 从它继承。**prose 断言变成了类型签名。**
+- `greedy_maxWeight` 的证明路线已写进它的 docstring，并标注 **not attempted**；其中三处 API
+  已查实（`restrict_indep_iff : (M ↾ R).Indep I ↔ M.Indep I ∧ I ⊆ R` 在 `Minor/Restrict.lean:127`；
+  `Pairwise.rel_get_of_lt` 在 `Data/List/Pairwise.lean:141`，正好给出「靠前的元素权更大」）。
+  未查的是 rank 记账，以及「扫描 k 步后的状态」怎么命名——`greedy` 是单个 `foldl`，
+  只能写成 `greedy M (l.take k)`，归纳要处理 `take (k+1)` 与 `take k` 的关系。
+
+## 阶梯
+
+| rep | 内容 | 状态 / 为什么放后面 |
+|---|---|---|
+| 4 | 收紧假设集：哪些 `[DecidableEq]`、`[Fintype]` 是真正必要的 | 推迟——只有证明失败才能说明必要性。`foldl_closure` 的 `omit` 已给出一个样本：泛型归纳不需要 `[DecidableEq]`，`greedyStep` 需要 |
+| 6 | 证 `greedy_isBase` | **已完成**（rep 6，走闭包路线） |
+| 7 | 证 `greedy_maxWeight` | 最硬：基交换 + 排序归纳。路线已写进 `greedy_maxWeight` 的 docstring（标注 not attempted），三处 API 已查实，卡点是「扫描 k 步后的状态」如何命名 |
+| 8 | 证 rep 1/2 的四条 `sorry`（`exists_isBase_maxWeight`、`isMaxWeight_of_exchange`、放宽版两条、`subtype_form_iff`） | 最有价值的是 `isMaxWeight_of_exchange`（局部最优 ⇒ 全局最优），它是 rep 1 留下的数学内核；也可能被 rep 7 直接绕开而变得多余——先看 rep 7 |
