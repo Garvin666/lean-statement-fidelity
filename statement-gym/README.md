@@ -4,9 +4,14 @@
 陈述层的练习已经做到头：`greedy_indep` 的第一条证明反过来检验了前几个 rep 的假设是否真的需要。
 rep 6 证了 `greedy_isBase`，第一条需要数学想法（而不只是强制转换）的证明。
 rep 7 证了 `greedy_maxWeight`，`MatroidGreedy.lean` 至此 **0 `sorry` / 0 warning**。
+rep 8 证了 rep 2 的 `exists_isBase_maxWeight` 与 `subtype_form_iff`，rep 2 只剩一条 `sorry`。
 
-当前状态：33 条定理/引理，28 条已证，5 条 `sorry`（全部在 rep 1/2 的加权层）；5 个定义；
-三个文件全部 `EXIT=0`，共 400 行有效代码。
+当前状态：25 条声明（22 条已证 / 3 条 `sorry`），5 个定义，三个文件全部 `EXIT=0`，429 行有效代码。
+3 条 `sorry` 里有 2 条按设计保留（rep 1 练的是写陈述，不是证明），真正的欠账只有
+`isMaxWeight_of_exchange` 一条。
+
+> 早先写的「33 条定理/引理」是 `grep -o theorem` 数出来的，把 docstring 里提到 `theorem`
+> 的行也算了进去。rep 8 重数一遍，按行首声明关键字统计，是 25。数字改小不是删了东西。
 
 存在的理由：研究纲领（根 `README.md` 第五节）认定 Phase 3 的卡点是能力方向从**读声明**换成**写声明**，
 而 Phase 1/2 全程没有一次写过。所以把它提到 Phase 2 现在做——不等学会 tactic，因为写陈述不需要 tactic。
@@ -387,6 +392,54 @@ rep 7 新增 6 条声明、约 130 行有效代码，`MatroidGreedy.lean` 从 10
 这件事本身是个样本：**先写的辅助定理，可能被后来的正路证明证成「多余」**。与「被证伪」
 不同——它没错，只是不再承重。
 
+## rep 8 — `exists_isBase_maxWeight`：在候选集上取极值（2026-12-05）
+
+走 **B 路**：不排序，在所有基组成的有限候选集上取最大权。`MatroidWeightFinite.lean` 里
+`exists_isBase_maxWeight` 与 `subtype_form_iff` 两条 `sorry` 换成证明，该文件只剩
+`isMaxWeight_of_exchange` 一条；rep 1 的两条按设计仍是 `sorry`。
+
+### 证明三步
+
+1. 把地面集做成 finset `E`，取 `E.powerset.filter (fun C => M.IsBase ↑C)`——每个基都在里面；
+2. `Finset.exists_max_image` 取权最大的候选 `B`；
+3. 反向：任意基 `B'` 经 `B'.finite.toFinset` 落进候选集，极值性给出 `∑ B' ≤ ∑ B`。
+
+### 四件只有写才会撞到的事
+
+1. **`M.E.toFinset` 不存在；`M.ground_finite.toFinset` 存在，但不能直接 `rw`。**
+   目标里每一处 `M.E` 都坐在 `M.ground_finite.toFinset` 的隐式参数位上，
+   `rw [← M.ground_finite.coe_toFinset]` 报 `motive is not type correct`——抽象掉 `M.E` 后
+   那个 `Finite` 证明项不再 typecheck。解法不是换引理，而是**先 `set E := M.ground_finite.toFinset`**，
+   让 `E` 成为不透明的局部定义。错误信息里的 `⋯.toFinset` 就是线索：那一项不是自由变量。
+2. **`Finset.exists_max_image` 不在 `Mathlib.Combinatorics.Matroid.Basic` 的闭包里**，
+   要 `import Mathlib.Data.Finset.Max`（`Data/Finset/Max.lean:387`）。import 了拟阵不等于
+   有了序的极值——这是模块划分的常识，但只有在缺的时候才看得见。
+3. **候选集的元素是 `Finset α`，不是 `Set α`。** `Finset.powerset` 的类型决定了这一点，
+   于是以 `Set α` 形态进来的基必须 `B'.finite.toFinset` 才能套用极值性，事后用
+   `Set.Finite.coe_toFinset` 转回去。**编码形态决定证明里的来回搬运**，两个方向都得写出来。
+4. **`subtype_form_iff` 不需要任何 `rw`。** `baseWeight M w ⟨B, hB⟩` 与 `weight w hB.finite`
+   定义相等，所以两个 `∃` 形式只差把配对拆开的位置，`exact ⟨fun ⟨⟨B,hB⟩, h⟩ => …, fun ⟨B,hB,h⟩ => …⟩`
+   一次过。这比「两者等价」更强：它们是**同一个命题**，只是绑定位置不同——`subtype_form_iff`
+   的 docstring 因此把「表现而非加强」这句话落到了定义相等上。
+
+### 顺带：rep 7 给 rep 9 留的路线是错的
+
+rep 7 说 `isMaxWeight_of_exchange` 「要证须直接走基交换公理」。rep 8 试了，不通：
+`M.IsBase.exchange` 是**单向**的——从 `e ∈ B₁ \ B₂` 得到 `y ∈ B₂ \ B₁` 使
+`insert y (B₁ \ {e})` 是基，即「加进来的元素来自第一个基，被换掉的元素在第二个基里存在性地选」。
+而论证需要**同一个配对 `{e, f}` 的双向性**：既要有改进基 `insert f (B \ {e})`，
+又要有仍然最优的 `insert e (B' \ {f})`。单向公理只给后者。
+
+单向公理能拿下的是**权重两两不同**的情形：取对称差 `B Δ B'` 里最重的元素 `z`，它落在哪一边，
+就从那一边往另一边换，严格变重，与假设冲突。**这一步未在 Lean 里验证**，写在 docstring 里并标注
+`Unverified`，是 rep 9 的第一项。
+
+卡住的是等权情形：`w y = w z` 同时兼容「`z` 最重」与假设，单向交换换不动任何东西。
+补上它需要**对称交换定理**（Brualdi）——`grep -rn "Brualdi\|symmetric exchange" Mathlib/`
+无命中，`Mathlib/Combinatorics/Matroid/` 下也没有任何引理能用同一个配对双向造基。
+所以这条 `sorry` 不是缺三行 `simp`，是缺一条定理。这一条的记账方式因此和 rep 1–7 不同：
+它记的不是「我还没证」，是「库还没有」。
+
 ## 阶梯
 
 | rep | 内容 | 状态 / 为什么放后面 |
@@ -394,6 +447,6 @@ rep 7 新增 6 条声明、约 130 行有效代码，`MatroidGreedy.lean` 从 10
 | 4 | 收紧假设集：哪些 `[DecidableEq]`、`[Fintype]` 是真正必要的 | 推迟——只有证明失败才能说明必要性。`foldl_closure` 的 `omit` 已给出一个样本：泛型归纳不需要 `[DecidableEq]`，`greedyStep` 需要 |
 | 6 | 证 `greedy_isBase` | **已完成**（rep 6，走闭包路线） |
 | 7 | 证 `greedy_maxWeight` | **已完成**（rep 7，前缀归纳）。`MatroidGreedy.lean` 至此 0 `sorry` / 0 warning |
-| 8 | 证 `exists_isBase_maxWeight`（rep 1/2 各一条） | 现在有两条路。**A**：排序后调 `greedy_maxWeight` —— 但要过 `Finset.sort` 的反称性，而 `fun a b => w b ≤ w a` 在等权时失败，需要 tie-break。**B**：在基的有限集合上取极值（`M.E.toFinset.powerset` 过滤 + `Finset.exists_max_image`）—— 不碰排序，更可能是正路 |
-| 9 | 证 `isMaxWeight_of_exchange` | 已被 rep 7 绕开，且不能由它反推（贪心给一个特定的基，这条定理从任意交换局部最优的基出发）。要证须直接走基交换公理。优先级低于 rep 8 |
-| 10 | 证 `subtype_form_iff` | 纯编码转换：在两个 `∃` 形式之间搬 `IsBase` 证据。估计最短 |
+| 8 | 证 `exists_isBase_maxWeight`（rep 2 那条） | **已完成**（rep 8，走 B 路：候选集 `Finset.powerset.filter` + `Finset.exists_max_image`）。A 路（排序后调 `greedy_maxWeight`）不必再试 |
+| 9 | 证 `isMaxWeight_of_exchange` | 分两段。**9a**：权重两两不同时用单向交换证（思路已写进 docstring，未验证）。**9b**：等权情形，须先补 Brualdi 对称交换——Mathlib 没有。优先级：9a 可做，9b 是「补库」级的工作 |
+| 10 | 证 `subtype_form_iff` | **已完成**（并入 rep 8，且不需要 `rw`） |
