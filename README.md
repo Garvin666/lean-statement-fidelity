@@ -1,5 +1,8 @@
 # Lean 形式化数学：陈述保真度研究
 
+本仓自 2026-12-05 起公开：<https://github.com/Garvin666/lean-statement-fidelity>。
+公开的是过程，不是成品——先有研究，再有对外。
+
 本仓是**研究工作区**，不是对外产品。它存在的目的是做一件具体的研究：
 
 > Palomar 式（论文级、带 comparator 验收）的 Lean 4 形式化项目，其形式化终点
