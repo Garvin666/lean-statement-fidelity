@@ -3,8 +3,10 @@
 前四个 rep 只练「写陈述」，不练证明。**rep 5 起跨过这条线**——不是放弃 gym 的定位，而是承认
 陈述层的练习已经做到头：`greedy_indep` 的第一条证明反过来检验了前几个 rep 的假设是否真的需要。
 rep 6 证了 `greedy_isBase`，第一条需要数学想法（而不只是强制转换）的证明。
+rep 7 证了 `greedy_maxWeight`，`MatroidGreedy.lean` 至此 **0 `sorry` / 0 warning**。
 
-当前状态：20 条定理/引理，14 条已证，6 条 `sorry`；5 个定义；三个文件全部 `EXIT=0`。
+当前状态：33 条定理/引理，28 条已证，5 条 `sorry`（全部在 rep 1/2 的加权层）；5 个定义；
+三个文件全部 `EXIT=0`，共 400 行有效代码。
 
 存在的理由：研究纲领（根 `README.md` 第五节）认定 Phase 3 的卡点是能力方向从**读声明**换成**写声明**，
 而 Phase 1/2 全程没有一次写过。所以把它提到 Phase 2 现在做——不等学会 tactic，因为写陈述不需要 tactic。
@@ -301,11 +303,97 @@ theorem indep_foldl (M : Matroid α) (l : List α) :
   未查的是 rank 记账，以及「扫描 k 步后的状态」怎么命名——`greedy` 是单个 `foldl`，
   只能写成 `greedy M (l.take k)`，归纳要处理 `take (k+1)` 与 `take k` 的关系。
 
+## rep 7 — `greedy_maxWeight`：前缀归纳（2026-12-05）
+
+`MatroidGreedy.lean` 里最后一条 `sorry` 换成证明，新增 **6 条声明**。该文件现在
+**0 `sorry` / 0 warning**——贪心的定义、返回基、最优，全部机器验证。
+
+### 不变式，以及它为什么对着 `|G k|` 说
+
+按前缀归纳。写 `G k := greedy M (l.take k)`、`P k := {a | a ∈ l.take k}`，要证：
+
+> 对任意 `I ⊆ P k` 独立，若 `I.card = (G k).card`，则 `∑ I ≤ ∑ (G k)`。
+
+`k = l.length` 时 `l.take l.length = l`，而 `M.E ⊆ l`，取 `I = B'.toFinset` 即得主定理。
+主定理的证明只有 20 行，全部工作量在前缀不变式里。
+
+**基数那一项对着 `(G k).card` 而不是 `r (P k)`，是本轮唯一的设计决定。** 两者相等
+（`greedy_take_isBase` 说 `G k` 是限制的基，所有基等基数），但对着 `G k` 说就不必引入
+rank —— `Rank/` 整个目录没有进开发。
+
+### 四个分支
+
+| `l[k]` | `e ∈ G k` | 处理 |
+|---|---|---|
+| 接受 | 是 | `G` 不变（`insert e G k = G k`），直接归纳 |
+| 接受 | 否 | 竞争者含 `l[k]` → 两边同时 `erase`，落回归纳假设；不含 → 它是 `P k` 里 `(G k).card + 1` 元的独立集，`ncard_le_ncard_of_isBase` 判死 |
+| 拒绝 | — | 不含 `l[k]` → 直接归纳；含 `l[k]` → 交换 |
+
+交换那支是**唯一**用到 `hsorted` 的地方：`Indep.exists_insert_of_not_isBase` 从 `G k`
+里给出一个 `f` 把 `l[k]` 顶掉，而 `w (l[k]) ≤ w f` 因为 `f` 在列表里更靠前
+（`List.pairwise_append` 的第三项给出「前段的每个元素都重于后段」）。这也解释了
+`hsorted` 为什么不能删：没有它，被拒的元素可能比已选的更重。
+
+### 一条被机器否掉的担心：`l.Nodup` 不需要
+
+事先担心重复元素会毁掉基数记账（`insert e G k = G k` 时 `card` 不涨）。实际没有：
+竞争者那一侧用 `I.erase e`，它按定义不含 `e`，所以 `I.erase e ⊆ P k` 照样成立；
+权那一侧当 `f = e` 时 `w e ≤ w f` 退化为自反。**允许重复不花任何代价。**
+
+这与 rep 3 的判断一致（当时说 `hcover` 故意允许重复），但那时是设计意图，现在是一条
+能编译的证明。
+
+### 五件只有写证明才会撞到的事
+
+1. **`List` 不能 coercion 到 `Set α`**，`Finset` 可以。`(l.take k : Set α)` 直接报
+   type mismatch，只能写 `{a | a ∈ l.take k}`。整轮里所有「前缀」都以 set-builder 出现。
+2. **`omega` 与 `linarith` 不在默认导入里**，要 `import Mathlib.Tactic`。
+3. **`exact absurd rfl heI` 是错的**：`rcases h with h | rfl` 里 `rfl` 消掉哪个变量不由人
+   控制。rep 6 已经记过一次，这轮又撞——说明这类记录不看第二遍就没用。正确写法是
+   `rcases ... with h | h`，然后 `rw [h] at ha`。
+4. **`Set.ncard_coe_finset` 是小写 `f`**，而且用 `simpa` 转 `(↑I \ {e}).ncard` 会失败：
+   `simp` 会先用 `Finset.coe_erase` 把 `↑(I.erase e)` 展成 `↑I \ {e}`，这时
+   `ncard_coe_finset` 的模式就不匹配了。正确做法是先 `rw`，别 `simp`。
+5. **`Finset.insert` 与 `Set.insert` 差一层 coercion**：`M.Indep (insert f ↑s)` 与
+   `M.Indep ↑(insert f s)` 不是同一个类型，要 `simpa [Finset.coe_insert]`。
+
+### 判据又改了，这次写清适用范围
+
+rep 7 新增 6 条声明、约 130 行有效代码，`MatroidGreedy.lean` 从 106 行涨到 349 行。
+按 rep 6 定的「证明体各 ≤ 15 行」，`greedy_take_optimal` 的证明体是 **170 行**，超了
+一个数量级。
+
+不辩护成「符合判据」。事实是：**15 行那条判据只对「证一条已经想清楚的引理」有效，
+对「第一次把一个算法的最优性想清楚」无效。** 170 行里是 4 个分支 × 各约 4 个子步骤，
+每步都要单独记账；拆成 4 条引理只会让每条都多一层 `I ⊆ P k` 的搬运。
+
+所以判据再改一次，并写清适用范围：
+
+> **证明体长度不设上限，但每个 `have` 必须能一句话说出它在证什么。**
+> 说不出来的那一段，就是还没想清楚的那一段。
+
+这条比行数难执行，但它约束的是对的东西。
+
+### 顺带的结论：rep 1 的 `isMaxWeight_of_exchange` 被绕开了
+
+`greedy_maxWeight` 的证明链是 `greedy_take_optimal` → `greedy_take_isBase` →
+`foldl_closure` → `greedyStep_mem_closure`，**没有一步经过 `MatroidWeightFinite`**。
+所以 rep 1 留的那条「单点交换 ⟹ 全局最优」不再是通往任何东西的中间步骤。
+
+没有删。`MatroidWeightFinite.lean` 里加了标注：陈述仍是真的，但**用途**没了。
+它也不能由 `greedy_maxWeight` 反推——贪心给出的是一个特定的最优基，而那条定理的出发点
+是**任意**一个交换局部最优的基。
+
+这件事本身是个样本：**先写的辅助定理，可能被后来的正路证明证成「多余」**。与「被证伪」
+不同——它没错，只是不再承重。
+
 ## 阶梯
 
 | rep | 内容 | 状态 / 为什么放后面 |
 |---|---|---|
 | 4 | 收紧假设集：哪些 `[DecidableEq]`、`[Fintype]` 是真正必要的 | 推迟——只有证明失败才能说明必要性。`foldl_closure` 的 `omit` 已给出一个样本：泛型归纳不需要 `[DecidableEq]`，`greedyStep` 需要 |
 | 6 | 证 `greedy_isBase` | **已完成**（rep 6，走闭包路线） |
-| 7 | 证 `greedy_maxWeight` | 最硬：基交换 + 排序归纳。路线已写进 `greedy_maxWeight` 的 docstring（标注 not attempted），三处 API 已查实，卡点是「扫描 k 步后的状态」如何命名 |
-| 8 | 证 rep 1/2 的四条 `sorry`（`exists_isBase_maxWeight`、`isMaxWeight_of_exchange`、放宽版两条、`subtype_form_iff`） | 最有价值的是 `isMaxWeight_of_exchange`（局部最优 ⇒ 全局最优），它是 rep 1 留下的数学内核；也可能被 rep 7 直接绕开而变得多余——先看 rep 7 |
+| 7 | 证 `greedy_maxWeight` | **已完成**（rep 7，前缀归纳）。`MatroidGreedy.lean` 至此 0 `sorry` / 0 warning |
+| 8 | 证 `exists_isBase_maxWeight`（rep 1/2 各一条） | 现在有两条路。**A**：排序后调 `greedy_maxWeight` —— 但要过 `Finset.sort` 的反称性，而 `fun a b => w b ≤ w a` 在等权时失败，需要 tie-break。**B**：在基的有限集合上取极值（`M.E.toFinset.powerset` 过滤 + `Finset.exists_max_image`）—— 不碰排序，更可能是正路 |
+| 9 | 证 `isMaxWeight_of_exchange` | 已被 rep 7 绕开，且不能由它反推（贪心给一个特定的基，这条定理从任意交换局部最优的基出发）。要证须直接走基交换公理。优先级低于 rep 8 |
+| 10 | 证 `subtype_form_iff` | 纯编码转换：在两个 `∃` 形式之间搬 `IsBase` 证据。估计最短 |

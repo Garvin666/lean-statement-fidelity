@@ -92,8 +92,15 @@ for the reason recorded in rep 1: without it, `insert f (B \ {e}) = B` is a base
 condition would demand `w f ≤ w e` for unrelated `e, f ∈ B`.
 
 The greedy algorithm itself — sort the elements, fold, accept what keeps independence —
-is still not formalised. That is rep 3, and until it exists "greedy optimality" is only
-two thirds stated. -/
+was rep 3, and `greedy_maxWeight` (rep 7) proves optimality **without going through this
+theorem**. So this is no longer a step on the way to anything: it is a true statement about
+exchange-local optimality that the development does not use.
+
+Kept rather than deleted — deleting a statement is precisely the move this repository audits
+other developments for — but the honest label is "unused", and the theorem that made it
+unused is `greedy_maxWeight`. Nor can `greedy_maxWeight` discharge it: greedy produces one
+particular optimal base, while this theorem starts from an *arbitrary* exchange-local one.
+Discharging it (rep 8 candidate) would go through the base-exchange axiom directly. -/
 theorem isMaxWeight_of_exchange (M : Matroid α) [M.Finite] (w : α → ℝ)
     (B : {B // M.IsBase B})
     (h : ∀ e ∈ B.1, ∀ f, f ∉ B.1 → M.IsBase (insert f (B.1 \ {e})) → w f ≤ w e) :
