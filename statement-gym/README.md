@@ -5,10 +5,11 @@
 rep 6 证了 `greedy_isBase`，第一条需要数学想法（而不只是强制转换）的证明。
 rep 7 证了 `greedy_maxWeight`，`MatroidGreedy.lean` 至此 **0 `sorry` / 0 warning**。
 rep 8 证了 rep 2 的 `exists_isBase_maxWeight` 与 `subtype_form_iff`，rep 2 只剩一条 `sorry`。
+rep 9 证了那条定理的**必要方向**，并把充分方向**归约到 Brualdi 对称交换**（Mathlib 没有）。
 
-当前状态：25 条声明（22 条已证 / 3 条 `sorry`），5 个定义，三个文件全部 `EXIT=0`，429 行有效代码。
-3 条 `sorry` 里有 2 条按设计保留（rep 1 练的是写陈述，不是证明），真正的欠账只有
-`isMaxWeight_of_exchange` 一条。
+当前状态：28 条声明（25 条已证 / 3 条 `sorry`），5 个定义，三个文件全部 `EXIT=0`，505 行有效代码。
+3 条 `sorry` 里有 2 条按设计保留（rep 1 练的是写陈述，不是证明），真正的欠账是
+`isMaxWeight_of_exchange`——而 rep 9 之后，欠账只剩一条**点名的定理**，不再是一团迷雾。
 
 > 早先写的「33 条定理/引理」是 `grep -o theorem` 数出来的，把 docstring 里提到 `theorem`
 > 的行也算了进去。rep 8 重数一遍，按行首声明关键字统计，是 25。数字改小不是删了东西。
@@ -440,6 +441,81 @@ rep 7 说 `isMaxWeight_of_exchange` 「要证须直接走基交换公理」。re
 所以这条 `sorry` 不是缺三行 `simp`，是缺一条定理。这一条的记账方式因此和 rep 1–7 不同：
 它记的不是「我还没证」，是「库还没有」。
 
+## rep 9 — 必要方向证成，充分方向归约到 Brualdi（2026-12-05）
+
+`MatroidWeightFinite.lean` 新增 3 条声明（文件 61 → 137 代码行），`EXIT=0`，`sorry` 计数不变
+——因为这一轮没有填那条 `sorry`，而是**把它的缺口测准**。
+
+| 声明 | 性质 | 内容 |
+|---|---|---|
+| `weight_insert_sdiff` | 证 | `weight (insert f (C \ {e})) = weight C - w e + w f` |
+| `exchange_of_isMaxWeight` | 证 | 最大权 ⇒ 交换条件（原定理的**逆**） |
+| `isMaxWeight_of_symmExchange` | 证 | 加上 Brualdi 对称交换作假设 ⇒ 原定理 |
+
+### 为什么先证逆命题
+
+原定理「交换条件 ⇒ 全局最优」需要交换公理；它的逆「全局最优 ⇒ 交换条件」**一条交换公理都不用**，
+只要 `weight_insert_sdiff` 加极大性：`insert f (B \ {e})` 也是基，所以不比 `B` 重；把它的权
+按定义写成 `weight B - w e + w f`，立刻得 `w f ≤ w e`。
+
+也就是说：这条定理真正的内容**全在充分方向**。逆命题一行数学，正命题一条定理——这个不对称
+本身就是结论。
+
+### rep 8 那个「两两不同权重」的捷径是错的
+
+rep 8 把「权重两两不同时可用单向交换证」标了 `Unverified`。rep 9 去验，**是假的**：
+
+- `z` 取对称差 `B Δ B₀` 里最重的元素，`B₀` 最优。
+- 若 `z ∈ B \ B₀`：把 `z` 换进 `B`，换出者更轻 ⇒ 违反假设。**这一半成立。**
+- 若 `z ∈ B₀ \ B`：唯一可用的交换是把 `z` 换成 `B \ B₀` 里的元素，而它们都比 `z` 轻
+  ⇒ 换出来的基**更轻**，什么都不违反。
+
+失败点和等权情形**完全同一个**：单向公理只会朝一个方向换。所以「权重不同就能绕开」是错的，
+不是「还没试」。
+
+### 缺口现在是一个有名字的假设
+
+`isMaxWeight_of_symmExchange` 把 Brualdi 对称交换直接写成参数：
+
+```lean
+(hsymm : ∀ ⦃A C : Set α⦄, M.IsBase A → M.IsBase C → ∀ a ∈ A \ C,
+  ∃ b ∈ C \ A, M.IsBase (insert a (C \ {b})) ∧ M.IsBase (insert b (A \ {a})))
+```
+
+它与 Mathlib 的 `IsBase.exchange` 只差一个合取项：后者给 `A - a + b`，`hsymm` 还要 `C - b + a`
+用**同一个 `b`**。给定 `hsymm`，原定理的证明是一段对 `(B₀ \ B).ncard` 的归纳：每步从
+`B₀ \ B` 里换出一个元素，权不降、度量严格降。
+
+三个分支：
+1. `w b < w a`：`B - b + a` 是更重的基，直接违反假设；
+2. `w a ≤ w b`：`B₀ - a + b` 仍是基且不更轻，度量降一，用归纳假设；
+3. 度量归零：`B₀ ⊆ B`，两个基互相包含 ⇒ 相等，两边权相同（`weight_congr`）。
+
+### 五件撞到的事
+
+1. **`B*` 不是合法标识符。** Lean 的标识符不允许 `*`，`∀ (B* : Set α)` 报
+   `unexpected token '*'; expected ')'`。改用 `B₀`（`₀` 允许，Mathlib 里 `x₀` 常见）。
+   docstring 里写 `B*` 没问题——所以这个错误在注释里看不出来。
+2. **`subst` 只吃一个假设名，不吃项。** `subst h.eq_of_subset_isBase B.2 hsub` 直接把解析器
+   卡住。正确写法是先 `have heq : B₀ = B.1 := …`，再 `subst heq`。而且这里必须 `subst`——
+   用 `rw [heq]` 会撞上同一个老问题：`B₀` 出现在 `hB₀.finite` 的隐式参数位上，
+   `motive is not type correct`。
+3. **`Set.ncard_sdiff_singleton_of_mem` 是 simp 引理，且对无限集也给对的答案**
+   （`ncard` 对无限集是 0，`0 = 0 - 1` 仍成立），所以这里不必先证 `B₀ \ B` 有限，
+   省掉一次 `Finite` 搬运。
+4. **`Set.sdiff_eq_empty_iff_subset` 不存在**，名字是 `Set.sdiff_eq_empty`。
+5. **`lt_or_le` 在本环境没有**（`rcases lt_or_le … with hlt | hle` 报 unknown identifier，
+   随后 `rcases` 报 `not an inductive datatype`——第二个错误是第一个的连带，不是真问题）。
+   改成 `by_cases hlt : w b < w a` + `have hle' : w a ≤ w b := not_lt.1 hlt`。
+
+另外一处小的：`hcoe` 那步 `ext x; simp only [...]` 之后 `tauto` 报 `No goals to be solved`
+——`Finset.mem_erase` 的合取次序正好和 `Set.mem_sdiff` 一致，`simp only` 自己就闭合了。
+
+### 这一轮真正买到的
+
+`weight_insert_sdiff` 是加权层一直缺的那条求和引理（rep 1–8 所有「这个交换更重」的说法
+都只是 prose）。有了它，「更重」变成一个能加减的等式；没有它，充分方向的证明连第一行都写不下去。
+
 ## 阶梯
 
 | rep | 内容 | 状态 / 为什么放后面 |
@@ -448,5 +524,6 @@ rep 7 说 `isMaxWeight_of_exchange` 「要证须直接走基交换公理」。re
 | 6 | 证 `greedy_isBase` | **已完成**（rep 6，走闭包路线） |
 | 7 | 证 `greedy_maxWeight` | **已完成**（rep 7，前缀归纳）。`MatroidGreedy.lean` 至此 0 `sorry` / 0 warning |
 | 8 | 证 `exists_isBase_maxWeight`（rep 2 那条） | **已完成**（rep 8，走 B 路：候选集 `Finset.powerset.filter` + `Finset.exists_max_image`）。A 路（排序后调 `greedy_maxWeight`）不必再试 |
-| 9 | 证 `isMaxWeight_of_exchange` | 分两段。**9a**：权重两两不同时用单向交换证（思路已写进 docstring，未验证）。**9b**：等权情形，须先补 Brualdi 对称交换——Mathlib 没有。优先级：9a 可做，9b 是「补库」级的工作 |
-| 10 | 证 `subtype_form_iff` | **已完成**（并入 rep 8，且不需要 `rw`） |
+| 9 | 证 `isMaxWeight_of_exchange` | **一半完成**（rep 9）：逆命题 `exchange_of_isMaxWeight` 已证；充分方向在 `isMaxWeight_of_symmExchange` 里**只差 Brualdi 对称交换一个假设**。rep 8 的「权重两两不同」捷径已被证伪 |
+| 10 | 证 Brualdi 对称交换（`A - a + b` 与 `B - b + a` 同时为基） | 未做。这是 Mathlib 的空白，也是 rep 9 之后唯一挡在 `isMaxWeight_of_exchange` 前面的东西。可能路线：fundamental circuit + 交替路径。成本在「一条引理」以上 |
+| 11 | 证 `subtype_form_iff` | **已完成**（并入 rep 8，且不需要 `rw`） |

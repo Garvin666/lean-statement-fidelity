@@ -35,6 +35,7 @@ import Mathlib.Combinatorics.Matroid.Basic
 import Mathlib.Basic.Real.Basic
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Finset.Max
+import Mathlib.Tactic
 
 open scoped BigOperators
 
@@ -141,31 +142,30 @@ other developments for — but the honest label is "unused", and the theorem tha
 unused is `greedy_maxWeight`. Nor can `greedy_maxWeight` discharge it: greedy produces one
 particular optimal base, while this theorem starts from an *arbitrary* exchange-local one.
 
-Rep 8 measured what discharging it would cost, and the rep-7 guess ("would go through the
-base-exchange axiom directly") was **wrong**. `M.IsBase.exchange` is one-directional: from
-`e ∈ B₁ \ B₂` it yields `y ∈ B₂ \ B₁` with `insert y (B₁ \ {e})` a base, i.e. the element
-*added* comes from the first base and the element *removed* is chosen existentially from the
-second. The argument needs both directions for the *same* pair `{e, f}`: the improving base
-`insert f (B \ {e})` and the base `insert e (B' \ {f})` that survives optimality. Taking
-`B'` optimal and meeting `B` in as many elements as possible, the axiom gives only the second:
-for `e ∈ B \ B'` it produces `f ∈ B' \ B` with `insert e (B' \ {f})` a base, and if `w f ≤ w e`
-that base is still optimal while meeting `B` in one more element — a contradiction, so the
-axiom's `f` is strictly heavier. That is the half which does *not* contradict the hypothesis.
+Rep 7 guessed that discharging this would "go through the base-exchange axiom directly". That
+guess is wrong — and so is the rep-8 follow-up (pairwise distinct weights). Both fail the same
+way, and rep 9 pinned it down: `M.IsBase.exchange` is **one-directional**. From
+`e ∈ B₁ \ B₂` it yields `y ∈ B₂ \ B₁` with `insert y (B₁ \ {e})` a base — the element *added*
+comes from the first base, the element *removed* is chosen existentially from the second. The
+argument needs both directions for the *same* pair `{e, f}`: an improving base
+`insert f (B \ {e})` to contradict the hypothesis, and a base `insert e (B' \ {f})` that stays
+optimal while moving closer to `B`.
 
-What the one-directional axiom does settle is the case of pairwise distinct weights: let `z` be
-the heaviest element of `B Δ B'` with `B'` optimal. If `z ∈ B' \ B`, exchange `z` into `B` for
-some `y ∈ B \ B'`; distinctness plus maximality of `z` give `w y < w z`, and the hypothesis is
-violated. If `z ∈ B \ B'`, exchange `z` into `B'` for some `f ∈ B' \ B`; `w f < w z` makes that
-base strictly heavier than `B'`, contradiction. **Unverified** in Lean — the reduction is
-written, not checked, and it is the first item of rep 9.
+- **Distinct weights do not help.** Let `z` be the heaviest element of `B Δ B'` with `B'`
+  optimal. If `z ∈ B \ B'`, exchanging `z` into `B` does contradict the hypothesis — that half
+  works. But if `z ∈ B' \ B`, the only available exchange replaces `z` by a strictly *lighter*
+  element, producing a base strictly lighter than `B'`: nothing is contradicted. So the
+  `Unverified` shortcut recorded here in rep 8 is false, not merely unproved.
+- Ties break even the working half: `w y = w z` is compatible with both "`z` is heaviest" and
+  the hypothesis.
 
-The tie case is where it breaks: `w y = w z` is compatible with both "`z` is heaviest" and the
-hypothesis, and then no single one-directional exchange improves anything. As far as this rep
-can see, closing it requires the symmetric exchange theorem (Brualdi): for bases `A, B` and
-`a ∈ A \ B` there is `b ∈ B \ A` with both `A - a + b` and `B - b + a` bases. That theorem is
-absent from Mathlib — `grep -rn "Brualdi\|symmetric exchange" Mathlib/` is empty, and nothing
-under `Mathlib/Combinatorics/Matroid/` produces a base by inserting in both directions for one
-pair. So this `sorry` is not a missing three-line `simp`; it is a missing theorem. -/
+What does close the gap is the **symmetric exchange theorem** (Brualdi): for bases `A, C` and
+`a ∈ A \ C` there is `b ∈ C \ A` with **both** `A - a + b` and `C - b + a` bases. It is absent
+from Mathlib — `grep -rn "Brualdi\|symmetric exchange" Mathlib/` is empty, and nothing under
+`Mathlib/Combinatorics/Matroid/` builds a base by inserting in both directions for one pair.
+`isMaxWeight_of_symmExchange` below takes exactly that statement as a hypothesis and proves this
+theorem from it in one induction; `exchange_of_isMaxWeight` proves the converse direction
+outright. So this `sorry` is not a missing three-line `simp`; it is one missing theorem, named. -/
 theorem isMaxWeight_of_exchange (M : Matroid α) [M.Finite] (w : α → ℝ)
     (B : {B // M.IsBase B})
     (h : ∀ e ∈ B.1, ∀ f, f ∉ B.1 → M.IsBase (insert f (B.1 \ {e})) → w f ≤ w e) :
@@ -197,5 +197,128 @@ theorem subtype_form_iff (M : Matroid α) [M.Finite] (w : α → ℝ) :
   -- binders.
   exact ⟨fun ⟨⟨B, hB⟩, hmax⟩ => ⟨B, hB, fun B' hB' => hmax ⟨B', hB'⟩⟩,
     fun ⟨B, hB, hmax⟩ => ⟨⟨B, hB⟩, fun B' => hmax B'.1 B'.2⟩⟩
+
+/-- **One exchange changes the weight by one term.**
+
+`weight` is a sum over a finset, so replacing `e` by `f` in a finite set `C` changes the total
+by `w f - w e`. `he : e ∈ C` makes the removal lose a term; `hf : f ∉ C` makes the insertion
+add one. Both are needed: without them `insert f (C \ {e})` either adds nothing or removes
+nothing, and the identity is false.
+
+This is the lemma the whole weighted layer was missing: every argument about "this exchange
+improves the weight" goes through it, and it is also the only place where `weight`'s
+`Set.Finite.toFinset` encoding has to be related to `Finset.erase` / `Finset.insert`. -/
+theorem weight_insert_sdiff (w : α → ℝ) {C : Set α} (hC : C.Finite) {e f : α}
+    (he : e ∈ C) (hf : f ∉ C) (hE : (insert f (C \ {e})).Finite) :
+    weight w hE = weight w hC - w e + w f := by
+  classical
+  -- `hE.toFinset` is `hC.toFinset` with `e` erased and `f` inserted; the coercion decides it.
+  have hcoe : (↑(insert f (hC.toFinset.erase e)) : Set α) = insert f (C \ {e}) := by
+    ext x
+    simp only [Finset.coe_insert, Finset.coe_erase, Set.mem_insert_iff, Set.mem_sdiff,
+      Set.mem_singleton_iff, Finset.mem_coe, hC.mem_toFinset]
+  have htofin : hE.toFinset = insert f (hC.toFinset.erase e) :=
+    Finset.coe_inj.mp (by rw [hE.coe_toFinset, hcoe])
+  have he' : e ∈ hC.toFinset := hC.mem_toFinset.2 he
+  have hf' : f ∉ hC.toFinset := fun h => hf (hC.mem_toFinset.1 h)
+  -- the same erasure, seen from the other side: dropping one term subtracts it
+  have hsplit : (∑ x ∈ hC.toFinset, w x) = (∑ x ∈ hC.toFinset.erase e, w x) + w e := by
+    rw [← Finset.sum_erase_add _ _ he']
+  show (∑ x ∈ hE.toFinset, w x) = (∑ x ∈ hC.toFinset, w x) - w e + w f
+  rw [htofin, Finset.sum_insert (by simp only [Finset.mem_erase]; exact fun h => hf' h.2),
+    hsplit]
+  ring
+
+/-- **The exchange condition is necessary.**
+
+If `B` has maximum weight among all bases, then no single exchange improves it: for every
+`e ∈ B` and `f ∉ B` such that `insert f (B \ {e})` is again a base, `w f ≤ w e`.
+
+This is the converse of `isMaxWeight_of_exchange`, and unlike it, it is *proved*. Note that the
+proof needs no exchange axiom at all — only `weight_insert_sdiff` and the maximality of `B`.
+That asymmetry is the finding of rep 9: the easy direction is a sum identity, the hard
+direction is a combinatorial theorem (see the docstring of `isMaxWeight_of_exchange`). -/
+theorem exchange_of_isMaxWeight (M : Matroid α) [M.Finite] (w : α → ℝ)
+    (B : {B // M.IsBase B})
+    (hmax : ∀ B' : {B // M.IsBase B}, baseWeight M w B' ≤ baseWeight M w B) :
+    ∀ e ∈ B.1, ∀ f, f ∉ B.1 → M.IsBase (insert f (B.1 \ {e})) → w f ≤ w e := by
+  intro e he f hf hB'
+  -- the swapped set is a base, so it cannot be heavier; the sum identity turns that into `w f ≤ w e`
+  have hle : weight w hB'.finite ≤ weight w B.2.finite :=
+    hmax ⟨insert f (B.1 \ {e}), hB'⟩
+  have hw := weight_insert_sdiff w B.2.finite he hf hB'.finite
+  linarith
+
+/-- **Sufficiency holds once symmetric exchange is granted.**
+
+`isMaxWeight_of_exchange` is the statement that the exchange condition implies global
+optimality. It is not proved. This theorem identifies *exactly* what is missing: a hypothesis
+`hsymm` saying that for bases `A, C` and `a ∈ A \ C` there is `b ∈ C \ A` such that **both**
+`A - a + b` and `C - b + a` are bases.
+
+Mathlib's `IsBase.exchange` supplies only one half — `A - a + b` is a base for some `b` — with
+`b` chosen existentially as a function of `a`. The argument below needs the *same* `b` to work
+in both directions, because the two halves play different roles: `C - b + a` is the improving
+exchange that contradicts the hypothesis at `B`, while `A - a + b` is the base that is still
+optimal and closer to `B`. Without the second half, the only case reachable is the one where
+the heaviest element of the symmetric difference happens to lie in `B`; when it lies in `B₀`,
+every available exchange makes the base *lighter* and no contradiction follows. This is why the
+pairwise-distinct-weights shortcut promised in rep 8 does not work either (recorded there as
+`Unverified`; rep 9 falsified it).
+
+The proof is an induction on `(B₀ \ B).ncard`: each step swaps one element of `B₀ \ B` for one
+of `B \ B₀`, which keeps the weight from dropping and strictly reduces the measure. -/
+theorem isMaxWeight_of_symmExchange (M : Matroid α) [M.Finite] (w : α → ℝ)
+    (hsymm : ∀ ⦃A C : Set α⦄, M.IsBase A → M.IsBase C → ∀ a ∈ A \ C,
+      ∃ b ∈ C \ A, M.IsBase (insert a (C \ {b})) ∧ M.IsBase (insert b (A \ {a})))
+    (B : {B // M.IsBase B})
+    (h : ∀ e ∈ B.1, ∀ f, f ∉ B.1 → M.IsBase (insert f (B.1 \ {e})) → w f ≤ w e) :
+    ∀ B' : {B // M.IsBase B}, baseWeight M w B' ≤ baseWeight M w B := by
+  -- Key claim: no base is heavier than `B`, by induction on how far it is from `B`.
+  have key : ∀ n : ℕ, ∀ (B₀ : Set α) (hB₀ : M.IsBase B₀), (B₀ \ B.1).ncard ≤ n →
+      weight w hB₀.finite ≤ weight w B.2.finite := by
+    intro n
+    induction n with
+    | zero =>
+      -- measure zero means `B₀ ⊆ B`, and two bases with one inside the other are equal
+      intro B₀ hB₀ hle
+      have hfin : (B₀ \ B.1).Finite := hB₀.finite.subset Set.sdiff_subset
+      have hempty : B₀ \ B.1 = ∅ := (Set.ncard_eq_zero hfin).1 (by omega)
+      have hsub : B₀ ⊆ B.1 := Set.sdiff_eq_empty.1 hempty
+      have heq : B₀ = B.1 := hB₀.eq_of_subset_isBase B.2 hsub
+      subst heq
+      exact le_of_eq (weight_congr w _ _)
+    | succ n ih =>
+      intro B₀ hB₀ hle
+      by_cases hsub : B₀ \ B.1 = ∅
+      · have hsub' : B₀ ⊆ B.1 := Set.sdiff_eq_empty.1 hsub
+        have heq : B₀ = B.1 := hB₀.eq_of_subset_isBase B.2 hsub'
+        subst heq
+        exact le_of_eq (weight_congr w _ _)
+      · obtain ⟨a, ha⟩ := Set.nonempty_iff_ne_empty.2 hsub
+        obtain ⟨b, hb, hbase₁, hbase₂⟩ := hsymm hB₀ B.2 a ha
+        by_cases hlt : w b < w a
+        · -- `w b < w a`: the exchange `B - b + a` is a base heavier than `B`
+          exact absurd (h b hb.1 a ha.2 hbase₁) (not_le.2 hlt)
+        · -- `w a ≤ w b`: `B₀ - a + b` is still optimal and one element closer to `B`
+          have hle' : w a ≤ w b := not_lt.1 hlt
+          have hw : weight w hbase₂.finite = weight w hB₀.finite - w a + w b :=
+            weight_insert_sdiff w hB₀.finite ha.1 hb.2 hbase₂.finite
+          have hn : ((insert b (B₀ \ {a})) \ B.1).ncard ≤ n := by
+            have hset : insert b (B₀ \ {a}) \ B.1 = (B₀ \ B.1) \ {a} := by
+              ext x
+              simp only [Set.mem_sdiff, Set.mem_insert_iff, Set.mem_singleton_iff]
+              constructor
+              · rintro ⟨h1 | ⟨hx, hne⟩, hxB⟩
+                · exact absurd (h1.symm ▸ hb.1) hxB
+                · exact ⟨⟨hx, hxB⟩, hne⟩
+              · rintro ⟨⟨hx, hxB⟩, hne⟩
+                exact ⟨Or.inr ⟨hx, hne⟩, hxB⟩
+            rw [hset, Set.ncard_sdiff_singleton_of_mem ha]
+            omega
+          have := ih (insert b (B₀ \ {a})) hbase₂ hn
+          linarith
+  intro B'
+  exact key _ B'.1 B'.2 le_rfl
 
 end StatementGym
