@@ -76,10 +76,15 @@ statement = 论文的那句话
 |---|---|---|
 | Phase 1 | 环境跑通、能读能审 | 已完成（comparator 两次 PASS，含 `ulimit` 与项目 pin 说明） |
 | Phase 2 | 偏差类型学 ≥6 类 + 审计方法长文 | 进行中（2 案例 / 4 类） |
+| **Phase 2.5** | **statement-gym：只写陈述，不写证明** | **进行中（rep 1 已完成）** |
 | Phase 3 | 自己写：一个含非模板 headline 定理的项目过 comparator | 未开始 |
 
 Phase 3 与前两段的差别是**能力方向**：前两段练「读声明」，第三段要「写声明」。
-中间的过渡件是 statement-gym——把经典定理写成 `Challenge.lean`，全 `sorry`，不证。
+
+statement-gym 原写在 Phase 3 的过渡件里，2026-12-05 提前到 Phase 2（记为 Phase 2.5）。
+两条理由：① **写陈述不需要 tactic**，不必等 TPIL/MiL 学完，没有理由拖到第 12 个月；
+② 审计者若从未写过陈述，就只能从外面判断「这条陈述对不对」——那正是本仓批评别人的位置。
+详见 `statement-gym/README.md`。
 
 ## 六、产出映射
 
